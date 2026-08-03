@@ -1,4 +1,4 @@
-﻿function Register-MemoryWmiEvent {
+function Register-MemoryWmiEvent {
     param (
         [int]$ThresholdPercent,
         [scriptblock]$Action
@@ -8,7 +8,11 @@
     Unregister-MemoryWmiEvent
     
     $os = Get-CimInstance Win32_OperatingSystem
-    $totalMemoryKB = $os.TotalVisibleMemorySize
+    $totalMemoryKB = if ($os -and $os.TotalVisibleMemorySize) { $os.TotalVisibleMemorySize } else { 0 }
+    if ($totalMemoryKB -le 0) {
+        Write-OptLog "WARN" "WMI Trigger -> Cannot register WMI event because TotalVisibleMemorySize is invalid ($totalMemoryKB KB)."
+        return
+    }
     $thresholdMemoryKB = [Math]::Round($totalMemoryKB * (100 - $ThresholdPercent) / 100)
     
     # WQL query to detect when free physical memory falls below the threshold KB value

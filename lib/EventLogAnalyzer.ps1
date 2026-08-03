@@ -1,4 +1,4 @@
-﻿function Analyze-MemoryLogs {
+function Analyze-MemoryLogs {
     param (
         [int]$Days = 7,
         [int]$DefaultThreshold = 80
@@ -48,9 +48,12 @@
 
     # Analyze physical memory size to adjust threshold
     $osInfo = Get-CimInstance Win32_OperatingSystem
-    $totalMemoryGB = [Math]::Round($osInfo.TotalVisibleMemorySize / 1MB, 2)
-    $freeMemoryGB = [Math]::Round($osInfo.FreePhysicalMemory / 1MB, 2)
-    $currentUsagePercent = [Math]::Round((($osInfo.TotalVisibleMemorySize - $osInfo.FreePhysicalMemory) / $osInfo.TotalVisibleMemorySize) * 100, 2)
+    $totalMemSize = if ($osInfo -and $osInfo.TotalVisibleMemorySize) { $osInfo.TotalVisibleMemorySize } else { 0 }
+    $freeMemSize = if ($osInfo -and $osInfo.FreePhysicalMemory) { $osInfo.FreePhysicalMemory } else { 0 }
+    
+    $totalMemoryGB = [Math]::Round($totalMemSize / 1MB, 2)
+    $freeMemoryGB = [Math]::Round($freeMemSize / 1MB, 2)
+    $currentUsagePercent = if ($totalMemSize -gt 0) { [Math]::Round((($totalMemSize - $freeMemSize) / $totalMemSize) * 100, 2) } else { 0 }
 
     Write-OptLog "INFO" "Current physical memory usage: $currentUsagePercent% ($freeMemoryGB GB free of $totalMemoryGB GB total)"
 

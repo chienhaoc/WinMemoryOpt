@@ -1,4 +1,4 @@
-﻿$scriptPath = Split-Path -Parent $MyInvocation.MyCommand.Path
+$scriptPath = Split-Path -Parent $MyInvocation.MyCommand.Path
 $csPath = Join-Path $scriptPath "MemoryRelease.cs"
 
 # Compile P/Invoke type if not already loaded
@@ -62,8 +62,8 @@ function Invoke-MemoryRelease {
     
     # Get initial memory state
     $osBefore = Get-CimInstance Win32_OperatingSystem
-    $memBefore = $osBefore.FreePhysicalMemory / 1KB # in MB
-    $totalMem = $osBefore.TotalVisibleMemorySize / 1KB
+    $totalMem = if ($osBefore -and $osBefore.TotalVisibleMemorySize) { $osBefore.TotalVisibleMemorySize / 1KB } else { 0 }
+    $memBefore = if ($osBefore -and $osBefore.FreePhysicalMemory) { $osBefore.FreePhysicalMemory / 1KB } else { 0 }
 
     $success = $true
     $details = ""
@@ -115,10 +115,10 @@ function Invoke-MemoryRelease {
 
         # Get final memory state
         $osAfter = Get-CimInstance Win32_OperatingSystem
-        $memAfter = $osAfter.FreePhysicalMemory / 1KB
+        $memAfter = if ($osAfter -and $osAfter.FreePhysicalMemory) { $osAfter.FreePhysicalMemory / 1KB } else { $memBefore }
         $saved = [Math]::Round($memAfter - $memBefore, 2)
-        $percentageUsageBefore = [Math]::Round((($totalMem - $memBefore) / $totalMem) * 100, 1)
-        $percentageUsageAfter = [Math]::Round((($totalMem - $memAfter) / $totalMem) * 100, 1)
+        $percentageUsageBefore = if ($totalMem -gt 0) { [Math]::Round((($totalMem - $memBefore) / $totalMem) * 100, 1) } else { 0 }
+        $percentageUsageAfter = if ($totalMem -gt 0) { [Math]::Round((($totalMem - $memAfter) / $totalMem) * 100, 1) } else { 0 }
 
         Write-OptLog "SUCCESS" "$details Reclaimed: $saved MB. Memory usage went from $percentageUsageBefore% to $percentageUsageAfter%."
         return [PSCustomObject]@{
@@ -146,8 +146,12 @@ function Invoke-MemoryRelease {
 function Invoke-DecisionEngine {
     # 5. Health Gate (健康狀態閘門)
     $os = Get-CimInstance Win32_OperatingSystem
-    $totalMem = $os.TotalVisibleMemorySize
-    $freeMem = $os.FreePhysicalMemory
+    $totalMem = if ($os -and $os.TotalVisibleMemorySize) { $os.TotalVisibleMemorySize } else { 0 }
+    $freeMem = if ($os -and $os.FreePhysicalMemory) { $os.FreePhysicalMemory } else { 0 }
+    if ($totalMem -le 0) {
+        Write-OptLog "WARN" "Logic -> Invalid total memory size retrieved ($totalMem). Aborting decision engine."
+        return $false
+    }
     $currentUsagePercent = [Math]::Round((($totalMem - $freeMem) / $totalMem) * 100, 2)
     
     if ($currentUsagePercent -lt 60) {

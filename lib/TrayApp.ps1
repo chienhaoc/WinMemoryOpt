@@ -1,4 +1,4 @@
-﻿param (
+param (
     [string]$ConfigPath = "$((Split-Path -Parent $PSScriptRoot))\config.json"
 )
 
@@ -294,25 +294,31 @@ function Update-DynamicIcon {
 
 # Update Hover Tooltip function (Max 63 chars)
 function Update-Tooltip {
-    $os = Get-CimInstance Win32_OperatingSystem
-    $currentUsage = [Math]::Round((($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / $os.TotalVisibleMemorySize) * 100, 1)
-    
-    $totalVM = $os.TotalVirtualMemorySize
-    $freeVM = $os.FreeVirtualMemory
-    $vmUsage = [Math]::Round((($totalVM - $freeVM) / $totalVM) * 100, 1)
-    
-    if (-not $script:MonitoringActive) {
-        $text = (Get-String "TooltipPaused") -f $currentUsage, $vmUsage
-    } else {
-        $text = (Get-String "TooltipUsage") -f $currentUsage, $vmUsage, $script:CurrentThreshold, $script:TriggerCount
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem
+        $totalRAM = if ($os -and $os.TotalVisibleMemorySize) { $os.TotalVisibleMemorySize } else { 0 }
+        $freeRAM = if ($os -and $os.FreePhysicalMemory) { $os.FreePhysicalMemory } else { 0 }
+        $currentUsage = if ($totalRAM -gt 0) { [Math]::Round((($totalRAM - $freeRAM) / $totalRAM) * 100, 1) } else { 0 }
+        
+        $totalVM = if ($os -and $os.TotalVirtualMemorySize) { $os.TotalVirtualMemorySize } else { 0 }
+        $freeVM = if ($os -and $os.FreeVirtualMemory) { $os.FreeVirtualMemory } else { 0 }
+        $vmUsage = if ($totalVM -gt 0) { [Math]::Round((($totalVM - $freeVM) / $totalVM) * 100, 1) } else { 0 }
+        
+        if (-not $script:MonitoringActive) {
+            $text = (Get-String "TooltipPaused") -f $currentUsage, $vmUsage
+        } else {
+            $text = (Get-String "TooltipUsage") -f $currentUsage, $vmUsage, $script:CurrentThreshold, $script:TriggerCount
+        }
+        
+        if ($text.Length -gt 63) {
+            $text = (Get-String "TooltipUsageCompact") -f $currentUsage, $vmUsage, $script:CurrentThreshold, $script:TriggerCount
+        }
+        
+        $notifyIcon.Text = $text
+        Update-DynamicIcon -Percentage ([int]$currentUsage)
+    } catch {
+        # Fallback silently on transient query errors
     }
-    
-    if ($text.Length -gt 63) {
-        $text = (Get-String "TooltipUsageCompact") -f $currentUsage, $vmUsage, $script:CurrentThreshold, $script:TriggerCount
-    }
-    
-    $notifyIcon.Text = $text
-    Update-DynamicIcon -Percentage ([int]$currentUsage)
 }
 
 # Auto-start on boot helpers
@@ -645,34 +651,38 @@ $focusItem.Add_Click({
         $script:focusTimer = New-Object System.Windows.Forms.Timer
         $script:focusTimer.Interval = 5000
         $script:focusTimer.Add_Tick({
-            $script:focusTimer.Stop()
-            $script:focusTimer.Dispose()
-            
-            # 1. Get Foreground PID
-            $fgPid = [WinMemoryOpt.MemoryHelper]::GetForegroundProcessId()
-            
-            # 2. Get heavy background apps
-            $heavyApps = Get-HeavyProcesses -TopCount 10 -MinWorkingSetMB 150
-            $suppressedCount = 0
-            $script:SuppressedPids = @()
-            
-            foreach ($app in $heavyApps) {
-                # Protect foreground app and ourself
-                if ($app.Id -ne $fgPid -and $app.Id -ne $PID) {
-                    # Trim Memory
-                    [WinMemoryOpt.MemoryHelper]::PurgeProcessWorkingSetById($app.Id) | Out-Null
-                    # Apply Efficiency Mode
-                    if ([WinMemoryOpt.MemoryHelper]::SetEfficiencyMode($app.Id, $true)) {
-                        $script:SuppressedPids += $app.Id
-                        $suppressedCount++
+            try {
+                $script:focusTimer.Stop()
+                $script:focusTimer.Dispose()
+                
+                # 1. Get Foreground PID
+                $fgPid = [WinMemoryOpt.MemoryHelper]::GetForegroundProcessId()
+                
+                # 2. Get heavy background apps
+                $heavyApps = Get-HeavyProcesses -TopCount 10 -MinWorkingSetMB 150
+                $suppressedCount = 0
+                $script:SuppressedPids = @()
+                
+                foreach ($app in $heavyApps) {
+                    # Protect foreground app and ourself
+                    if ($app.Id -ne $fgPid -and $app.Id -ne $PID) {
+                        # Trim Memory
+                        [WinMemoryOpt.MemoryHelper]::PurgeProcessWorkingSetById($app.Id) | Out-Null
+                        # Apply Efficiency Mode
+                        if ([WinMemoryOpt.MemoryHelper]::SetEfficiencyMode($app.Id, $true)) {
+                            $script:SuppressedPids += $app.Id
+                            $suppressedCount++
+                        }
                     }
                 }
+                
+                $script:FocusModeActive = $true
+                $focusItem.Text = Get-String "MenuFocusModeOff"
+                Write-OptLog "INFO" "Focus Mode Activated! Suppressed $suppressedCount apps. Protected Foreground PID: $fgPid"
+                $notifyIcon.ShowBalloonTip(3000, (Get-String "FocusEnabled"), ((Get-String "FocusEnabledText") -f $suppressedCount), [System.Windows.Forms.ToolTipIcon]::Info)
+            } catch {
+                Write-OptLog "ERROR" "Error in focusTimer tick: $_"
             }
-            
-            $script:FocusModeActive = $true
-            $focusItem.Text = Get-String "MenuFocusModeOff"
-            Write-OptLog "INFO" "Focus Mode Activated! Suppressed $suppressedCount apps. Protected Foreground PID: $fgPid"
-            $notifyIcon.ShowBalloonTip(3000, (Get-String "FocusEnabled"), ((Get-String "FocusEnabledText") -f $suppressedCount), [System.Windows.Forms.ToolTipIcon]::Info)
         })
         $script:focusTimer.Start()
     }
@@ -744,22 +754,28 @@ $notifyIcon.ContextMenuStrip = $contextMenu
 
 # Double click popup basic info
 $notifyIcon.Add_DoubleClick({
-    $os = Get-CimInstance Win32_OperatingSystem
-    $currentUsage = [Math]::Round((($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / $os.TotalVisibleMemorySize) * 100, 1)
-    $freeGB = [Math]::Round($os.FreePhysicalMemory / 1MB, 2)
-    $totalGB = [Math]::Round($os.TotalVisibleMemorySize / 1MB, 2)
-    
-    $totalVM = $os.TotalVirtualMemorySize
-    $freeVM = $os.FreeVirtualMemory
-    $vmUsage = [Math]::Round((($totalVM - $freeVM) / $totalVM) * 100, 1)
-    $freeVMGB = [Math]::Round($freeVM / 1MB, 2)
-    $totalVMGB = [Math]::Round($totalVM / 1MB, 2)
-    
-    $statusStr = if ($script:MonitoringActive) { Get-String "StateActive" } else { Get-String "StatePaused" }
-    
-    $msg = (Get-String "StatsText") -f $script:CurrentThreshold, $currentUsage, $freeGB, $totalGB, $vmUsage, $freeVMGB, $totalVMGB, $script:TriggerCount, $script:ReleaseMode, $statusStr
-    
-    $notifyIcon.ShowBalloonTip(5000, (Get-String "StatsTitle"), $msg, [System.Windows.Forms.ToolTipIcon]::Info)
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem
+        $totalRAM = if ($os -and $os.TotalVisibleMemorySize) { $os.TotalVisibleMemorySize } else { 0 }
+        $freeRAM = if ($os -and $os.FreePhysicalMemory) { $os.FreePhysicalMemory } else { 0 }
+        $currentUsage = if ($totalRAM -gt 0) { [Math]::Round((($totalRAM - $freeRAM) / $totalRAM) * 100, 1) } else { 0 }
+        $freeGB = [Math]::Round($freeRAM / 1MB, 2)
+        $totalGB = [Math]::Round($totalRAM / 1MB, 2)
+        
+        $totalVM = if ($os -and $os.TotalVirtualMemorySize) { $os.TotalVirtualMemorySize } else { 0 }
+        $freeVM = if ($os -and $os.FreeVirtualMemory) { $os.FreeVirtualMemory } else { 0 }
+        $vmUsage = if ($totalVM -gt 0) { [Math]::Round((($totalVM - $freeVM) / $totalVM) * 100, 1) } else { 0 }
+        $freeVMGB = [Math]::Round($freeVM / 1MB, 2)
+        $totalVMGB = [Math]::Round($totalVM / 1MB, 2)
+        
+        $statusStr = if ($script:MonitoringActive) { Get-String "StateActive" } else { Get-String "StatePaused" }
+        
+        $msg = (Get-String "StatsText") -f $script:CurrentThreshold, $currentUsage, $freeGB, $totalGB, $vmUsage, $freeVMGB, $totalVMGB, $script:TriggerCount, $script:ReleaseMode, $statusStr
+        
+        $notifyIcon.ShowBalloonTip(5000, (Get-String "StatsTitle"), $msg, [System.Windows.Forms.ToolTipIcon]::Info)
+    } catch {
+        # Fallback silently on transient double-click errors
+    }
 })
 
 $notifyIcon.Visible = $true
@@ -770,23 +786,31 @@ $notifyIcon.Visible = $true
 $uiTimer = New-Object System.Windows.Forms.Timer
 $uiTimer.Interval = $config.PollIntervalSeconds * 1000
 $uiTimer.Add_Tick({
-    Update-Tooltip
-    
-    if ($script:MonitoringActive) {
-        $now = Get-Date
-        if (-not $script:LastTriggerTime -or ($now - $script:LastTriggerTime).TotalSeconds -ge 30) {
-            # Check threshold
-            $os = Get-CimInstance Win32_OperatingSystem
-            $currentUsagePercent = [Math]::Round((($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / $os.TotalVisibleMemorySize) * 100, 2)
-            if ($currentUsagePercent -ge $script:CurrentThreshold) {
-                $script:LastTriggerTime = $now
-                $res = Invoke-DecisionEngine
-                if ($res.Success) {
-                    $script:TriggerCount++
-                    $notifyIcon.ShowBalloonTip(4000, (Get-String "BalloonWmiTitle"), ((Get-String "BalloonWmiText") -f $script:CurrentThreshold, $res.ReclaimedMB), [System.Windows.Forms.ToolTipIcon]::Info)
+    try {
+        Update-Tooltip
+        
+        if ($script:MonitoringActive) {
+            $now = Get-Date
+            if (-not $script:LastTriggerTime -or ($now - $script:LastTriggerTime).TotalSeconds -ge 30) {
+                # Check threshold
+                $os = Get-CimInstance Win32_OperatingSystem
+                $totalRAM = if ($os -and $os.TotalVisibleMemorySize) { $os.TotalVisibleMemorySize } else { 0 }
+                $freeRAM = if ($os -and $os.FreePhysicalMemory) { $os.FreePhysicalMemory } else { 0 }
+                if ($totalRAM -gt 0) {
+                    $currentUsagePercent = [Math]::Round((($totalRAM - $freeRAM) / $totalRAM) * 100, 2)
+                    if ($currentUsagePercent -ge $script:CurrentThreshold) {
+                        $script:LastTriggerTime = $now
+                        $res = Invoke-DecisionEngine
+                        if ($res.Success) {
+                            $script:TriggerCount++
+                            $notifyIcon.ShowBalloonTip(4000, (Get-String "BalloonWmiTitle"), ((Get-String "BalloonWmiText") -f $script:CurrentThreshold, $res.ReclaimedMB), [System.Windows.Forms.ToolTipIcon]::Info)
+                        }
+                    }
                 }
             }
         }
+    } catch {
+        Write-OptLog "ERROR" "Error in uiTimer tick: $_"
     }
 })
 
