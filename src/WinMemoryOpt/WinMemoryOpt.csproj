@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>WinMemoryOpt</AssemblyName>
     <RootNamespace>WinMemoryOpt</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <AssemblyTitle>Windows Memory Optimizer</AssemblyTitle>
     <AssemblyDescription>A lightweight system tray memory optimization utility for Windows.</AssemblyDescription>
     <Company>Optico</Company>

@@ -8,6 +8,6 @@ NestedInstallerFiles:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/download/v1.2.0/WinMemoryOpt.zip
-    InstallerSha256: B245BE9A4C1A23E763AA1A469301C1D2FE02F67330A0C00AE8CBA70852DF07C3
+    InstallerSha256: 468C7A329C80A80C642A0F5080AD3FC96DC5F98F8A25EA06DD818CE99E9F362A
 ManifestType: installer
 ManifestVersion: 1.5.0

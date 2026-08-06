@@ -29,9 +29,6 @@ namespace WinMemoryOpt.UI
             MinimizeBox = false;
             ShowInTaskbar = true;
             Padding = new Padding(16);
-            ClientSize = new Size(480, 420);
-            MinimumSize = new Size(400, 350);
-
             mainLayout = new TableLayoutPanel();
             mainLayout.Dock = DockStyle.Fill;
             mainLayout.ColumnCount = 1;
@@ -85,6 +82,22 @@ namespace WinMemoryOpt.UI
             btnTrim.Click += BtnTrim_Click;
 
             ReloadProcessList();
+
+            // Dynamic layout calculation based on contents and fonts
+            int titleWidth;
+            using (Graphics g = CreateGraphics())
+            {
+                titleWidth = (int)g.MeasureString(Text, SystemFonts.CaptionFont).Width + 120; // 120 for icon and control box
+            }
+            
+            int listViewWidth = 220 + 120 + 90 + 50; // Sum of columns + scrollbar/borders padding
+            int calculatedWidth = Math.Max(titleWidth, listViewWidth);
+
+            // Set dynamic ClientSize and MinimumSize instead of AutoSize
+            ClientSize = new Size(calculatedWidth, 500);
+            MinimumSize = new Size(calculatedWidth, 420);
+            
+            lblInfo.MaximumSize = new Size(calculatedWidth - Padding.Horizontal, 0);
         }
 
         private void ReloadProcessList()
