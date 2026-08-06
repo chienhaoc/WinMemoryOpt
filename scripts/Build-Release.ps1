@@ -9,7 +9,7 @@ Write-Host "--- Starting Release Build Workflow ---" -ForegroundColor Cyan
 
 # 1. Clean previous build directories
 $distDir = Join-Path $projectRoot "dist"
-$manifestsDir = Join-Path $projectRoot "manifests\o\Optico\WinMemoryOpt\1.2.0"
+$manifestsDir = Join-Path $projectRoot "manifests\o\Optico\WinMemoryOpt\1.2.1"
 $zipFile = Join-Path $projectRoot "WinMemoryOpt.zip"
 
 if (Test-Path $distDir) { Remove-Item $distDir -Recurse -Force }
@@ -61,7 +61,7 @@ Write-Host "Generating WinGet Manifests..." -ForegroundColor Yellow
 # 7.1 Version Manifest
 $versionYaml = @"
 PackageIdentifier: Optico.WinMemoryOpt
-PackageVersion: 1.2.0
+PackageVersion: 1.2.1
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.5.0
@@ -71,7 +71,7 @@ ManifestVersion: 1.5.0
 # 7.2 Locale English Manifest
 $localeEnYaml = @"
 PackageIdentifier: Optico.WinMemoryOpt
-PackageVersion: 1.2.0
+PackageVersion: 1.2.1
 PackageLocale: en-US
 Publisher: Optico
 PublisherUrl: https://github.com/chienhaoc/WinMemoryOpt
@@ -88,7 +88,7 @@ ManifestVersion: 1.5.0
 # 7.3 Installer Manifest (contains the dynamic SHA256)
 $installerYaml = @"
 PackageIdentifier: Optico.WinMemoryOpt
-PackageVersion: 1.2.0
+PackageVersion: 1.2.1
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -96,7 +96,7 @@ NestedInstallerFiles:
     PortableCommandAlias: winmemopt
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/download/v1.2.0/WinMemoryOpt.zip
+    InstallerUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/download/v1.2.1/WinMemoryOpt.zip
     InstallerSha256: $zipHash
 ManifestType: installer
 ManifestVersion: 1.5.0
