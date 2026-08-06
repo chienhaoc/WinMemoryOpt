@@ -15,6 +15,7 @@ memory_opt.log.bak
 *.sln
 *.suo
 
+
 WinMemoryOpt.exe
 
 # Build output and zip releases
@@ -22,3 +23,7 @@ WinMemoryOpt.zip
 dist/
 test-manifests/
 
+# .NET Build artifacts
+bin/
+obj/
+*.user

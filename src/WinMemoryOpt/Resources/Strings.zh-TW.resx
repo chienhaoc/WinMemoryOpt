@@ -1,0 +1,232 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="BalloonMonitorDisabled" xml:space="preserve">
+    <value>監控已暫停</value>
+  </data>
+  <data name="MenuConfig" xml:space="preserve">
+    <value>設定檔查詢</value>
+  </data>
+  <data name="MenuTitle" xml:space="preserve">
+    <value>記憶體最佳化工具 (WMI 監控中)</value>
+  </data>
+  <data name="MenuExit" xml:space="preserve">
+    <value>離開/關閉 App</value>
+  </data>
+  <data name="BalloonReleaseText" xml:space="preserve">
+    <value>成功釋放: {0} MB
+使用率: {1}% -&gt; {2}%</value>
+  </data>
+  <data name="MenuManual" xml:space="preserve">
+    <value>手動記憶體釋放</value>
+  </data>
+  <data name="DescAuto" xml:space="preserve">
+    <value>推薦：智慧綜合模式。先壓縮應用程式記憶體，再清理系統備用快取，兼顧安全與最大釋放量。</value>
+  </data>
+  <data name="BalloonBootEnabled" xml:space="preserve">
+    <value>設定成功</value>
+  </data>
+  <data name="TrimDesc" xml:space="preserve">
+    <value>勾選佔用過高記憶體的特定應用程式，手動強制將它們的閒置記憶體壓縮回硬碟。</value>
+  </data>
+  <data name="BalloonWmiText" xml:space="preserve">
+    <value>記憶體使用率已達臨界值 {0}%，WMI 自動釋放完成！
+成功釋放: {1} MB</value>
+  </data>
+  <data name="SettingsTitle" xml:space="preserve">
+    <value>設定管理 - Windows 記憶體最佳化</value>
+  </data>
+  <data name="BalloonReinitTitle" xml:space="preserve">
+    <value>重新初始化完成</value>
+  </data>
+  <data name="FocusDisabledText" xml:space="preserve">
+    <value>已恢復 {0} 個背景程式的正常 CPU 優先權。</value>
+  </data>
+  <data name="FocusEnabledText" xml:space="preserve">
+    <value>已鎖定前景視窗！並強制壓制了 {0} 個背景耗能程式。</value>
+  </data>
+  <data name="MenuTrim" xml:space="preserve">
+    <value>特定應用瘦身...</value>
+  </data>
+  <data name="LogBootEnableSched" xml:space="preserve">
+    <value>已啟用隨開機啟動 (工作排程最高權限)。</value>
+  </data>
+  <data name="TitleMonitor" xml:space="preserve">
+    <value>記憶體最佳化工具 (WMI 監控中)</value>
+  </data>
+  <data name="TooltipPaused" xml:space="preserve">
+    <value>RAM: {0}% | 虛擬: {1}%
+(已暫停自動監控)</value>
+  </data>
+  <data name="MenuStartOnBoot" xml:space="preserve">
+    <value>隨開機自動啟動</value>
+  </data>
+  <data name="StatsTitle" xml:space="preserve">
+    <value>系統記憶體狀態</value>
+  </data>
+  <data name="DescModifiedPageList" xml:space="preserve">
+    <value>極限：強制寫入已修改分頁。將還沒存入硬碟的記憶體資料強制寫回，通常在記憶體極度枯竭時使用。</value>
+  </data>
+  <data name="LogExit" xml:space="preserve">
+    <value>應用程式結束。</value>
+  </data>
+  <data name="BalloonMonitorDisabledText" xml:space="preserve">
+    <value>自動記憶體監控已暫停，仍可使用手動釋放。</value>
+  </data>
+  <data name="DescSystemStandbyList" xml:space="preserve">
+    <value>激進：清理備用清單快取。強制清空系統為加速開啟程式而保留的快取，能釋放大量空間。</value>
+  </data>
+  <data name="LogStart" xml:space="preserve">
+    <value>應用程式啟動。初始臨界值: {0}%, 釋放模式: {1}</value>
+  </data>
+  <data name="StatePaused" xml:space="preserve">
+    <value>已暫停監控</value>
+  </data>
+  <data name="TooltipUsage" xml:space="preserve">
+    <value>RAM: {0}% | 虛擬: {1}%
+門檻: {2}% | 次數: {3}</value>
+  </data>
+  <data name="BalloonReinitText" xml:space="preserve">
+    <value>新臨界值門檻已設為: {0}%
+分析結果低記憶體警告次數: {1}</value>
+  </data>
+  <data name="BalloonMonitorEnabled" xml:space="preserve">
+    <value>監控已啟用</value>
+  </data>
+  <data name="SettingsThreshold" xml:space="preserve">
+    <value>優化臨界值門檻 (百分比 %):</value>
+  </data>
+  <data name="TooltipUsageCompact" xml:space="preserve">
+    <value>R:{0}% V:{1}% | 門:{2}% | 次:{3}</value>
+  </data>
+  <data name="BalloonReleaseFailText" xml:space="preserve">
+    <value>錯誤: {0}</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>Windows 記憶體最佳化</value>
+  </data>
+  <data name="BalloonHeavyText" xml:space="preserve">
+    <value>記憶體達臨界點，已自動將以下巨獸程式壓縮回硬碟: {0}</value>
+  </data>
+  <data name="MsgBootAlready" xml:space="preserve">
+    <value>Windows Memory Optimizer 已在執行中，請在右下角系統匣查看圖示。</value>
+  </data>
+  <data name="FocusEnabled" xml:space="preserve">
+    <value>專注模式已啟動</value>
+  </data>
+  <data name="BalloonReleaseFail" xml:space="preserve">
+    <value>手動釋放失敗</value>
+  </data>
+  <data name="LogWmiPause" xml:space="preserve">
+    <value>使用者暫停了 WMI 自動監控。</value>
+  </data>
+  <data name="FocusDisabled" xml:space="preserve">
+    <value>專注模式已解除</value>
+  </data>
+  <data name="TrimSuccess" xml:space="preserve">
+    <value>成功為 {0} 個選取的應用程式執行瘦身！</value>
+  </data>
+  <data name="BalloonMonitorEnabledText" xml:space="preserve">
+    <value>WMI 自動記憶體監控已回復。</value>
+  </data>
+  <data name="MenuLogs" xml:space="preserve">
+    <value>Log 查詢</value>
+  </data>
+  <data name="BalloonBootDisabled" xml:space="preserve">
+    <value>設定成功</value>
+  </data>
+  <data name="TrimRefresh" xml:space="preserve">
+    <value>重新整理</value>
+  </data>
+  <data name="SettingsErrorText" xml:space="preserve">
+    <value>請輸入介於 1 到 100 之間的有效門檻數值。</value>
+  </data>
+  <data name="MenuAutoMonitor" xml:space="preserve">
+    <value>啟用自動監控</value>
+  </data>
+  <data name="LogBootEnable" xml:space="preserve">
+    <value>已啟用隨開機啟動 (登錄表)。</value>
+  </data>
+  <data name="SettingsError" xml:space="preserve">
+    <value>輸入錯誤</value>
+  </data>
+  <data name="MsgBootTitle" xml:space="preserve">
+    <value>程式已在執行中</value>
+  </data>
+  <data name="MenuSettings" xml:space="preserve">
+    <value>設定管理...</value>
+  </data>
+  <data name="MenuReinit" xml:space="preserve">
+    <value>重新初始化 (掃描 Log)</value>
+  </data>
+  <data name="SettingsMode" xml:space="preserve">
+    <value>記憶體釋放模式:</value>
+  </data>
+  <data name="BalloonHeavyTitle" xml:space="preserve">
+    <value>即時壓制: 肥大程式已壓縮</value>
+  </data>
+  <data name="StateActive" xml:space="preserve">
+    <value>監控中</value>
+  </data>
+  <data name="FocusStarting" xml:space="preserve">
+    <value>準備啟動專注模式</value>
+  </data>
+  <data name="MenuFocusModeOff" xml:space="preserve">
+    <value>🛑 解除遊戲/專注模式</value>
+  </data>
+  <data name="BalloonBootDisabledText" xml:space="preserve">
+    <value>已停用開機啟動功能。</value>
+  </data>
+  <data name="BalloonReleaseTitle" xml:space="preserve">
+    <value>手動釋放完成</value>
+  </data>
+  <data name="StatsText" xml:space="preserve">
+    <value>目前統計資訊：
+---------------------
+目前的門檻臨界值: {0}%
+RAM 使用率: {1}% ({2} GB 空閒 / {3} GB 總計)
+虛擬記憶體: {4}% ({5} GB 空閒 / {6} GB 總計)
+自動記憶體釋放次數: {7} 次
+目前的釋放模式: {8}
+自動監控狀態: {9}</value>
+  </data>
+  <data name="LogWmiResume" xml:space="preserve">
+    <value>使用者啟用了 WMI 自動監控。</value>
+  </data>
+  <data name="FocusStartingText" xml:space="preserve">
+    <value>專注模式將於 5 秒後啟動，請立即切換至您想加速的遊戲/軟體視窗！</value>
+  </data>
+  <data name="BalloonWmiTitle" xml:space="preserve">
+    <value>WMI 自動釋放記憶體</value>
+  </data>
+  <data name="LogBootDisable" xml:space="preserve">
+    <value>已停用隨開機啟動。</value>
+  </data>
+  <data name="DescSystemWorkingSets" xml:space="preserve">
+    <value>全域：清理系統工作集。無差別壓縮包含系統核心服務的記憶體，釋放量大但可能造成短暫卡頓。</value>
+  </data>
+  <data name="SettingsCancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="BalloonBootEnabledText" xml:space="preserve">
+    <value>已啟用隨開機自動啟動功能。</value>
+  </data>
+  <data name="SettingsApply" xml:space="preserve">
+    <value>套用</value>
+  </data>
+  <data name="TrimTitle" xml:space="preserve">
+    <value>特定應用記憶體瘦身</value>
+  </data>
+  <data name="TrimExecute" xml:space="preserve">
+    <value>瘦身勾選項</value>
+  </data>
+  <data name="MenuFocusMode" xml:space="preserve">
+    <value>🚀 啟用遊戲/專注模式</value>
+  </data>
+  <data name="DescProcessWorkingSet" xml:space="preserve">
+    <value>安全：僅應用程式工作集。將目前執行中軟體的閒置記憶體壓縮回硬碟，不影響系統快取。</value>
+  </data>
+</root>

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>App.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>WinMemoryOpt</AssemblyName>
+    <RootNamespace>WinMemoryOpt</RootNamespace>
+    <Version>1.2.0</Version>
+    <AssemblyTitle>Windows Memory Optimizer</AssemblyTitle>
+    <AssemblyDescription>A lightweight system tray memory optimization utility for Windows.</AssemblyDescription>
+    <Company>Optico</Company>
+    <Product>WinMemoryOpt</Product>
+    <Copyright>Copyright 2026 Optico</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Management" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+</Project>

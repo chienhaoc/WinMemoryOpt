@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 
-namespace WinMemoryOpt
+namespace WinMemoryOpt.Core
 {
     public class MemoryHelper
     {
@@ -83,7 +83,7 @@ namespace WinMemoryOpt
 
         [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         public static extern bool LookupPrivilegeValue(
-            string lpSystemName,
+            string? lpSystemName,
             string lpName,
             out LUID lpLuid
         );
@@ -126,27 +126,44 @@ namespace WinMemoryOpt
         private const string SE_INCREASE_QUOTA_NAME = "SeIncreaseQuotaPrivilege";
         private const string SE_PROFILE_SINGLE_PROCESS_NAME = "SeProfileSingleProcessPrivilege";
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool CloseHandle(IntPtr hObject);
+
         public static bool EnablePrivilege(string privilegeName)
         {
-            IntPtr hToken;
-            if (!OpenProcessToken(Process.GetCurrentProcess().Handle, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out hToken))
+            IntPtr hToken = IntPtr.Zero;
+            try
             {
-                return false;
-            }
+                bool tokenOpened;
+                using (var currentProcess = Process.GetCurrentProcess())
+                {
+                    tokenOpened = OpenProcessToken(currentProcess.Handle, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out hToken);
+                }
+                if (!tokenOpened)
+                {
+                    return false;
+                }
 
-            LUID luid;
-            if (!LookupPrivilegeValue(null, privilegeName, out luid))
+                LUID luid;
+                if (!LookupPrivilegeValue(null, privilegeName, out luid))
+                {
+                    return false;
+                }
+
+                TOKEN_PRIVILEGES tp = new TOKEN_PRIVILEGES();
+                tp.PrivilegeCount = 1;
+                tp.Privilege.Luid = luid;
+                tp.Privilege.Attributes = SE_PRIVILEGE_ENABLED;
+
+                return AdjustTokenPrivileges(hToken, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+            }
+            finally
             {
-                return false;
+                if (hToken != IntPtr.Zero)
+                {
+                    CloseHandle(hToken);
+                }
             }
-
-            TOKEN_PRIVILEGES tp = new TOKEN_PRIVILEGES();
-            tp.PrivilegeCount = 1;
-            tp.Privilege.Luid = luid;
-            tp.Privilege.Attributes = SE_PRIVILEGE_ENABLED;
-
-            bool result = AdjustTokenPrivileges(hToken, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
-            return result;
         }
 
         public static bool EnableMemoryPrivileges()
@@ -156,7 +173,6 @@ namespace WinMemoryOpt
             return q && p;
         }
 
-        // Method 1: Empty working sets of all processes (Public API)
         public static int PurgeWorkingSets()
         {
             int count = 0;
@@ -165,7 +181,11 @@ namespace WinMemoryOpt
             {
                 try
                 {
-                    if (proc.Id == 0) continue;
+                    if (proc.Id == 0)
+                    {
+                        proc.Dispose();
+                        continue;
+                    }
                     
                     bool success = SetProcessWorkingSetSize(proc.Handle, new IntPtr(-1), new IntPtr(-1));
                     if (success)
@@ -184,22 +204,27 @@ namespace WinMemoryOpt
                 {
                     // Ignore processes we don't have access to
                 }
+                finally
+                {
+                    proc.Dispose();
+                }
             }
             return count;
         }
 
-        // Method 1.5: Empty working set of a specific process by ID
         public static bool PurgeProcessWorkingSetById(int processId)
         {
             try
             {
-                Process proc = Process.GetProcessById(processId);
-                bool success = SetProcessWorkingSetSize(proc.Handle, new IntPtr(-1), new IntPtr(-1));
-                if (!success)
+                using (Process proc = Process.GetProcessById(processId))
                 {
-                    success = EmptyWorkingSet(proc.Handle);
+                    bool success = SetProcessWorkingSetSize(proc.Handle, new IntPtr(-1), new IntPtr(-1));
+                    if (!success)
+                    {
+                        success = EmptyWorkingSet(proc.Handle);
+                    }
+                    return success;
                 }
-                return success;
             }
             catch
             {
@@ -207,7 +232,6 @@ namespace WinMemoryOpt
             }
         }
 
-        // Method 2: Purge standby lists (Undocumented API)
         public static uint PurgeStandbyList(bool lowPriorityOnly = false)
         {
             EnableMemoryPrivileges();
@@ -227,7 +251,7 @@ namespace WinMemoryOpt
                     pCommand,
                     sizeof(int)
                 );
-                return result; // 0 is STATUS_SUCCESS
+                return result;
             }
             finally
             {
@@ -235,7 +259,6 @@ namespace WinMemoryOpt
             }
         }
 
-        // Method 3: Flush modified page list (Undocumented API)
         public static uint FlushModifiedPageList()
         {
             EnableMemoryPrivileges();
@@ -259,7 +282,6 @@ namespace WinMemoryOpt
             }
         }
 
-        // Method 4: System memory empty working sets (Undocumented API system-wide)
         public static uint PurgeSystemWorkingSets()
         {
             EnableMemoryPrivileges();
@@ -283,36 +305,35 @@ namespace WinMemoryOpt
             }
         }
 
-        // Helper to destroy icon handles to prevent leaks
         public static bool DestroyIconHandle(IntPtr hIcon)
         {
             return DestroyIcon(hIcon);
         }
 
-        // Feature: Set Process Efficiency Mode (EcoQoS + Idle Priority)
         public static bool SetEfficiencyMode(int processId, bool enable)
         {
             try
             {
-                Process proc = Process.GetProcessById(processId);
-                PROCESS_POWER_THROTTLING_STATE state = new PROCESS_POWER_THROTTLING_STATE();
-                state.Version = 1; // PROCESS_POWER_THROTTLING_CURRENT_VERSION
-                state.ControlMask = 1; // PROCESS_POWER_THROTTLING_EXECUTION_SPEED
-                state.StateMask = enable ? 1u : 0u;
+                using (Process proc = Process.GetProcessById(processId))
+                {
+                    PROCESS_POWER_THROTTLING_STATE state = new PROCESS_POWER_THROTTLING_STATE();
+                    state.Version = 1; 
+                    state.ControlMask = 1; 
+                    state.StateMask = enable ? 1u : 0u;
 
-                bool result = SetProcessInformation(proc.Handle, 4, ref state, (uint)Marshal.SizeOf(state));
-                
-                // Always adjust priority as well
-                if (enable) {
-                    if (proc.PriorityClass != ProcessPriorityClass.Idle) {
-                        proc.PriorityClass = ProcessPriorityClass.Idle;
+                    bool result = SetProcessInformation(proc.Handle, 4, ref state, (uint)Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE)));
+                    
+                    if (enable) {
+                        if (proc.PriorityClass != ProcessPriorityClass.Idle) {
+                            proc.PriorityClass = ProcessPriorityClass.Idle;
+                        }
+                    } else {
+                        if (proc.PriorityClass == ProcessPriorityClass.Idle) {
+                            proc.PriorityClass = ProcessPriorityClass.Normal;
+                        }
                     }
-                } else {
-                    if (proc.PriorityClass == ProcessPriorityClass.Idle) {
-                        proc.PriorityClass = ProcessPriorityClass.Normal;
-                    }
+                    return result;
                 }
-                return result;
             }
             catch
             {
@@ -320,7 +341,6 @@ namespace WinMemoryOpt
             }
         }
         
-        // Feature: Get current foreground process ID
         public static int GetForegroundProcessId()
         {
             IntPtr hWnd = GetForegroundWindow();
@@ -331,5 +351,3 @@ namespace WinMemoryOpt
         }
     }
 }
-
-

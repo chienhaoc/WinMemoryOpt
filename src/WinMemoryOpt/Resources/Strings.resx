@@ -1,0 +1,231 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="BalloonMonitorDisabled" xml:space="preserve">
+    <value>Monitoring Paused</value>
+  </data>
+  <data name="MenuConfig" xml:space="preserve">
+    <value>Query Config</value>
+  </data>
+  <data name="MenuTitle" xml:space="preserve">
+    <value>Memory Optimizer (WMI Monitoring)</value>
+  </data>
+  <data name="MenuExit" xml:space="preserve">
+    <value>Exit/Close App</value>
+  </data>
+  <data name="BalloonReleaseText" xml:space="preserve">
+    <value>Successfully reclaimed: {0} MB
+Memory usage: {1}% -&gt; {2}%</value>
+  </data>
+  <data name="MenuManual" xml:space="preserve">
+    <value>Manual Optimize</value>
+  </data>
+  <data name="DescAuto" xml:space="preserve">
+    <value>Recommended: Intelligent Mode. Safely compresses app memory and clears standby caches for maximum yield.</value>
+  </data>
+  <data name="BalloonBootEnabled" xml:space="preserve">
+    <value>Setting Updated</value>
+  </data>
+  <data name="TrimDesc" xml:space="preserve">
+    <value>Select specific high-memory applications to aggressively compress their memory footprint to disk.</value>
+  </data>
+  <data name="BalloonWmiText" xml:space="preserve">
+    <value>Memory usage reached threshold {0}%. Reclaimed {1} MB.</value>
+  </data>
+  <data name="SettingsTitle" xml:space="preserve">
+    <value>Settings - Windows Memory Optimizer</value>
+  </data>
+  <data name="BalloonReinitTitle" xml:space="preserve">
+    <value>Reinitialization Complete</value>
+  </data>
+  <data name="FocusDisabledText" xml:space="preserve">
+    <value>Restored CPU priority for {0} background apps.</value>
+  </data>
+  <data name="FocusEnabledText" xml:space="preserve">
+    <value>Protected foreground app. Suppressed {0} background apps.</value>
+  </data>
+  <data name="MenuTrim" xml:space="preserve">
+    <value>Targeted App Trimmer...</value>
+  </data>
+  <data name="LogBootEnableSched" xml:space="preserve">
+    <value>Enabled auto-start via Task Scheduler (Highest Privileges).</value>
+  </data>
+  <data name="TitleMonitor" xml:space="preserve">
+    <value>Memory Optimizer (WMI Active)</value>
+  </data>
+  <data name="TooltipPaused" xml:space="preserve">
+    <value>RAM: {0}% | VM: {1}%
+(Monitoring Paused)</value>
+  </data>
+  <data name="MenuStartOnBoot" xml:space="preserve">
+    <value>Start on Boot</value>
+  </data>
+  <data name="StatsTitle" xml:space="preserve">
+    <value>System Memory Status</value>
+  </data>
+  <data name="DescModifiedPageList" xml:space="preserve">
+    <value>Extreme: Modified Page List. Forces unwritten modified pages to disk. Use when memory is critically exhausted.</value>
+  </data>
+  <data name="LogExit" xml:space="preserve">
+    <value>Application exiting.</value>
+  </data>
+  <data name="BalloonMonitorDisabledText" xml:space="preserve">
+    <value>Automatic monitoring paused. Manual release is still available.</value>
+  </data>
+  <data name="DescSystemStandbyList" xml:space="preserve">
+    <value>Aggressive: Standby List. Clears the Windows file cache. Frees massive RAM but may slightly increase disk reads on app launch.</value>
+  </data>
+  <data name="LogStart" xml:space="preserve">
+    <value>Application started. Initial Threshold: {0}%, Mode: {1}</value>
+  </data>
+  <data name="StatePaused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="TooltipUsage" xml:space="preserve">
+    <value>RAM: {0}% | VM: {1}%
+Threshold: {2}% | Triggers: {3}</value>
+  </data>
+  <data name="BalloonReinitText" xml:space="preserve">
+    <value>New Threshold set to: {0}%
+Low memory warnings found: {1}</value>
+  </data>
+  <data name="BalloonMonitorEnabled" xml:space="preserve">
+    <value>Monitoring Enabled</value>
+  </data>
+  <data name="SettingsThreshold" xml:space="preserve">
+    <value>Optimization Threshold (%):</value>
+  </data>
+  <data name="TooltipUsageCompact" xml:space="preserve">
+    <value>R:{0}% V:{1}% | T:{2}% | C:{3}</value>
+  </data>
+  <data name="BalloonReleaseFailText" xml:space="preserve">
+    <value>Error: {0}</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>Windows Memory Optimizer</value>
+  </data>
+  <data name="BalloonHeavyText" xml:space="preserve">
+    <value>Memory threshold reached. Aggressively trimmed: {0}</value>
+  </data>
+  <data name="MsgBootAlready" xml:space="preserve">
+    <value>Windows Memory Optimizer is already running, please check the system tray icon.</value>
+  </data>
+  <data name="FocusEnabled" xml:space="preserve">
+    <value>Focus Mode Enabled</value>
+  </data>
+  <data name="BalloonReleaseFail" xml:space="preserve">
+    <value>Optimization Failed</value>
+  </data>
+  <data name="LogWmiPause" xml:space="preserve">
+    <value>Automatic WMI monitoring paused by user.</value>
+  </data>
+  <data name="FocusDisabled" xml:space="preserve">
+    <value>Focus Mode Disabled</value>
+  </data>
+  <data name="TrimSuccess" xml:space="preserve">
+    <value>Successfully trimmed {0} selected process(es).</value>
+  </data>
+  <data name="BalloonMonitorEnabledText" xml:space="preserve">
+    <value>WMI automatic memory monitoring is active.</value>
+  </data>
+  <data name="MenuLogs" xml:space="preserve">
+    <value>Query Logs</value>
+  </data>
+  <data name="BalloonBootDisabled" xml:space="preserve">
+    <value>Setting Updated</value>
+  </data>
+  <data name="TrimRefresh" xml:space="preserve">
+    <value>Refresh List</value>
+  </data>
+  <data name="SettingsErrorText" xml:space="preserve">
+    <value>Please enter a valid threshold between 1 and 100.</value>
+  </data>
+  <data name="MenuAutoMonitor" xml:space="preserve">
+    <value>Enable Auto Monitoring</value>
+  </data>
+  <data name="LogBootEnable" xml:space="preserve">
+    <value>Enabled auto-start via Registry Run key.</value>
+  </data>
+  <data name="SettingsError" xml:space="preserve">
+    <value>Input Error</value>
+  </data>
+  <data name="MsgBootTitle" xml:space="preserve">
+    <value>Program Already Running</value>
+  </data>
+  <data name="MenuSettings" xml:space="preserve">
+    <value>Settings...</value>
+  </data>
+  <data name="MenuReinit" xml:space="preserve">
+    <value>Reinitialize (Scan Logs)</value>
+  </data>
+  <data name="SettingsMode" xml:space="preserve">
+    <value>Memory Release Mode:</value>
+  </data>
+  <data name="BalloonHeavyTitle" xml:space="preserve">
+    <value>Active Response: Heavy App Trimmed</value>
+  </data>
+  <data name="StateActive" xml:space="preserve">
+    <value>Monitoring</value>
+  </data>
+  <data name="FocusStarting" xml:space="preserve">
+    <value>Focus Mode Starting</value>
+  </data>
+  <data name="MenuFocusModeOff" xml:space="preserve">
+    <value>🛑 Disable Focus Mode</value>
+  </data>
+  <data name="BalloonBootDisabledText" xml:space="preserve">
+    <value>Auto-start on boot disabled.</value>
+  </data>
+  <data name="BalloonReleaseTitle" xml:space="preserve">
+    <value>Optimization Complete</value>
+  </data>
+  <data name="StatsText" xml:space="preserve">
+    <value>Current Statistics:
+---------------------
+Threshold: {0}%
+RAM Usage: {1}% ({2} GB Free / {3} GB Total)
+VM Usage: {4}% ({5} GB Free / {6} GB Total)
+Auto Release Count: {7} times
+Release Mode: {8}
+Monitoring State: {9}</value>
+  </data>
+  <data name="LogWmiResume" xml:space="preserve">
+    <value>Automatic WMI monitoring resumed by user.</value>
+  </data>
+  <data name="FocusStartingText" xml:space="preserve">
+    <value>Focus Mode will activate in 5 seconds. Please switch to your game/app now!</value>
+  </data>
+  <data name="BalloonWmiTitle" xml:space="preserve">
+    <value>WMI Auto Reclaim</value>
+  </data>
+  <data name="LogBootDisable" xml:space="preserve">
+    <value>Disabled auto-start on boot.</value>
+  </data>
+  <data name="DescSystemWorkingSets" xml:space="preserve">
+    <value>Global: System Working Sets. Unconditionally compresses memory for all system services. High yield, may cause stuttering.</value>
+  </data>
+  <data name="SettingsCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="BalloonBootEnabledText" xml:space="preserve">
+    <value>Auto-start on boot enabled.</value>
+  </data>
+  <data name="SettingsApply" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="TrimTitle" xml:space="preserve">
+    <value>Targeted App Trimmer</value>
+  </data>
+  <data name="TrimExecute" xml:space="preserve">
+    <value>Trim Selected</value>
+  </data>
+  <data name="MenuFocusMode" xml:space="preserve">
+    <value>🚀 Enable Focus Mode</value>
+  </data>
+  <data name="DescProcessWorkingSet" xml:space="preserve">
+    <value>Safe: Process Working Set. Compresses idle memory of running apps to the pagefile without flushing system caches.</value>
+  </data>
+</root>

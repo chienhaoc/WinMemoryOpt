@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-08-06
+
+### Added
+- **Native C# (.NET Framework 4.8 WinForms) Implementation**: Complete application rewrite from PowerShell to native C# for native Windows 10/11 compatibility with zero extra runtime requirements.
+- **Dynamic Responsive Auto-Layout**: Full WinForms `TableLayoutPanel` & `SystemFonts` DPI scaling integration for all dialogs (zero hardcoded coordinates).
+- **CLI Language Override**: Added `--en` command line flag to force English UI rendering.
+- **NSIS Installer**: Standard installer package (`WinMemoryOpt-Setup-1.2.0.exe`) replacing PowerShell installation scripts.
+- **Traditional Chinese Winget Manifest**: Added `zh-TW` locale manifest (`Optico.WinMemoryOpt.locale.zh-TW.yaml`).
+
+### Security & Performance Fixes
+- **Kernel Token & Process Handle Leak Fix**: Added explicit `CloseHandle` for `OpenProcessToken` and `Dispose()` for all native `Process` objects to prevent kernel handle leaks during memory optimization cycles. Fixed additional `Process.GetCurrentProcess()` handle leaks.
+- **Race Condition Safety**: Refactored process aggregation logic (`GetHeavyProcesses`) to gracefully handle `InvalidOperationException` scenarios occurring when target processes terminate unexpectedly during optimization scans.
+- **Math Boundary Condition Checks**: Added robust `0` value division checks in memory utilization calculations and virtual memory tracking to prevent divide-by-zero crashes.
+- **NotifyIcon GDI Handle Preservation**: Fixed GDI handle lifecycle management in dynamic icon rendering to prevent tray icon invalidation.
+- **Performance & Footprint**: Improved startup performance and reduced memory footprint (~40MB RAM usage).
+
+### Retained
+- **Full Feature Preservation**: Retained and optimized all v1.1.0 core functionality (multi-mode memory optimization, Focus Mode with 5s countdown, dynamic tray icon, targeted trimmer, and event log threshold recommendations).
+
 ## [1.1.0] - 2026-07-06
 
 ### Added

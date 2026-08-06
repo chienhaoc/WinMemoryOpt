@@ -1,29 +1,50 @@
 # Windows 記憶體最佳化工具 (WinMemoryOpt)
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Windows-blue.svg)](#)
+[![Platform](https://img.shields.io/badge/Platform-Windows_10%2F11-blue.svg)](#)
+[![Language](https://img.shields.io/badge/Language-C%23_.NET_4.8-brightgreen.svg)](#)
 
-這是一個以 PowerShell 包裝的 Windows 背景輕量化記憶體最佳化工具。它常駐於系統匣，透過 WMI 監控系統實體記憶體，並結合 Win32 公開 API 與 Windows NT 未公開系統 API 進行多模式的記憶體釋放。
+這是一款以純原生 C# (.NET Framework 4.8) 開發的 Windows 10 與 11 系統匣輕量化記憶體最佳化工具。它常駐於 Windows 工作列通知區，即時監控實體記憶體，並結合 Win32 公開 API 與 Windows NT 未公開系統 API 進行多模式記憶體釋放。
 
 ---
 
 ## 功能特點
 
-- **動態工作列圖示 (Premium UI)**：工作列圖示直接顯示即時記憶體使用率百分比，並依負載以顏色標示（綠色 < 70%、橘色 < 85%、紅色 $\ge$ 85%）。
+- **純原生 C# 執行檔 (.NET Framework 4.8)**：全程式從 PowerShell 重構為原生 C# WinForms，具備秒級啟動速度與極低記憶體佔用。原生支援 Windows 10/11，免安裝額外 Runtime。
+- **動態系統匣圖示 (Premium UI)**：工作列圖示即時顯示實體記憶體使用率百分比，並依負載以顏色標示（綠色 < 70%、橘色 < 85%、紅色 $\ge$ 85%）。
 - **多釋放模式支援**：
   - **程序工作集整理 (Process Working Set)** (公開 Win32 API)：遍歷並壓縮程序的工作記憶體。
-  - **系統快取清理 (System Standby List)** (未公開 NT API)：清空系統 Standby 備用快取（*Reduce Memory* 使用的同款 API）。
+  - **系統快取清理 (System Standby List)** (未公開 NT API)：清空系統 Standby 備用快取。
   - **已修改頁面寫入 (Modified Page List)** (未公開 NT API)：強制寫入已修改頁面至硬碟以騰出 active 實體記憶體。
-- **一鍵專注/遊戲模式 (Focus Mode)**：倒數 5 秒後鎖定前景應用程式，自動抓出消耗資源的背景肥大軟體（Chrome、Discord 等），強制壓縮其記憶體並套用 Windows 11 的 **EcoQoS 效率模式** (降低 CPU 優先權)，為您的遊戲或高效工作榨出最大效能！
-- **特定應用瘦身 (Targeted Trimmer)**：在設定介面提供即時的背景高耗能軟體排行榜，允許您單擊圖示精準針對單一失控的應用程式執行記憶體瘦身，而不影響全局系統。
-- **WMI 自動監控觸發**：當記憶體使用率達到臨界值時，透過 WMI 註冊事件自動觸發釋放，並具備 30 秒冷卻保護避免連續觸發。
-- **語系相容日誌掃描 (i18n)**：啟動時自動掃描 Windows 事件檢視器（事件 ID `2004`），相容**英文**與**繁體中文**的 OS 日誌，分析記憶體高消耗應用程式並動態推薦優化門檻，且 UI 自動適應作業系統語系。
-- **隨開機自動啟動**：支援透過 **工作排程器 (Task Scheduler)** 以最高權限（管理員）註冊啟動，或於一般權限下安全降級使用 **Registry Run 登錄表** 開機啟動。
-- **設定管理視窗 (GUI)**：右鍵選單直接開啟設定對話框，即時調整門檻值與釋放模式並寫入設定。
-- **日誌滾動 (Log Rotation)**：詳細記錄所有動作至 `memory_opt.log`，當日誌大小超過 **2MB** 時自動備份滾動，防止檔案無限增長。
-- **防重疊執行**：採用系統級具名 `Mutex` 鎖，若偵測到重複執行會彈出警告提示並自動關閉新實例。
-- **背景自動脫離 (Auto-Detach)**：當您在終端機執行 `MemoryOptimizer.ps1` 時，程式會自動偵測並生成一個隱藏的背景子程序來常駐，同時立刻將終端機的使用權還給您。
-- **企業級基礎設施 (Enterprise-Grade)**：內建 `Install.ps1` 一鍵安裝腳本、GitHub Actions CI/CD 自動化流水線（包含靜態語法分析與自動打包 Release），以及完善的開源社群治理文件 (貢獻指南、Issue Templates 等)。
+- **一鍵專注/遊戲模式 (Focus Mode)**：倒數 5 秒後鎖定前景應用程式，自動抓出背景肥大軟體（Chrome、VS Code 等）強制壓縮其記憶體，並套用 Windows 11 **EcoQoS 效率模式** (Power Throttling) 壓制背景 CPU 搶佔，為遊戲或高效工作榨出最大效能！
+- **特定應用瘦身 (Targeted App Trimmer)**：提供背景高耗能軟體即時排行榜視窗，可單擊勾選並針對單一軟體精準瘦身。
+- **動態響應式 UI (Responsive Auto-Layout)**：全面採用 WinForms `TableLayoutPanel` 與 `SystemFonts` 自動縮放架構，完美適應 100%、125%、150% 等高 DPI 螢幕設定與字型縮放。
+- **多國語系與指令列切換**：自動適應系統語系（支援繁體中文與英文），並支援 `--en` 參數強制以英文介面啟動。
+- **事件日誌掃描與智慧門檻**：啟動時自動掃描 Windows 事件檢視器（事件 ID `2004`），分析記憶體高消耗應用程式並動態推薦優化門檻。
+- **隨開機自動啟動**：支援透過工作排程器 (Task Scheduler) 以最高權限（管理員）註冊啟動，或降級使用 Registry Run 登錄表啟動。
+- **日誌滾動 (Log Rotation)**：記錄所有動作至 `memory_opt.log`，當日誌大小超過 **2MB** 時自動備份滾動。
+- **標準 NSIS 安裝包與 WinGet 支援**：提供標準 NSIS 安裝包與官方 WinGet manifest 發布支援。
+
+---
+
+## 快速開始
+
+### 透過 WinGet 安裝
+```cmd
+winget install Optico.WinMemoryOpt
+```
+
+### 透過安裝包安裝
+前往 [Releases](https://github.com/chienhaoc/WinMemoryOpt/releases) 下載 `WinMemoryOpt-Setup-1.2.0.exe` 並執行安裝。
+
+### 手動啟動與語系切換
+```cmd
+:: 標準啟動 (自動適應系統語系)
+WinMemoryOpt.exe
+
+:: 強制英文介面啟動
+WinMemoryOpt.exe --en
+```
 
 ---
 
@@ -31,58 +52,20 @@
 
 ```text
 WinMemoryOpt/
-├── Install.ps1               # 一鍵安裝與反安裝腳本
-├── MemoryOptimizer.ps1       # 主程式引導進入點、Mutex 鎖與背景脫離啟動器
-├── test_runner.ps1           # 單元與整合功能驗證腳本
+├── installer/                # NSIS 安裝包腳本 (setup.nsi)
+├── manifests/                # WinGet 發布清單
+├── src/WinMemoryOpt/         # 原生 C# (.NET Framework 4.8) 原始碼
+│   ├── Core/                 # MemoryHelper, MemoryOptimizer, EventLogAnalyzer, AppConfig, AppLogger
+│   ├── UI/                   # TrayApplicationContext, SettingsForm, ProcessTrimmerForm
+│   └── Resources/            # 多國語系字串資源 (resx)
+├── CHANGELOG.md              # 專案版本更新日誌
 ├── LICENSE                   # Apache 2.0 授權條款
 ├── README.md                 # 英文說明文件
-├── README.zh-TW.md           # 繁體中文說明文件
-├── CHANGELOG.md              # 專案版本更新日誌
-├── .github/                  # CI/CD 工作流程、Issue 表單模板與貢獻指南
-└── lib/
-    ├── MemoryRelease.cs      # C# P/Invoke 宣告與 Windows 權限調整 helper
-    ├── MemoryOptimizerController.ps1 # 記憶體優化控制與日誌滾動邏輯
-    ├── EventLogAnalyzer.ps1  # 事件檢視器日誌掃描與動態門檻推薦
-    ├── WmiTrigger.ps1        # WMI 監控事件註冊與清除
-    └── TrayApp.ps1           # Windows Forms 系統匣 UI 與設定對話框
+└── README.zh-TW.md           # 繁體中文說明文件
 ```
-
----
-
-## 快速開始
-
-### 自動安裝 (推薦做法)
-對著 `Install.ps1` 點擊滑鼠右鍵並選擇 **用 PowerShell 執行**（或在終端機中以系統管理員身分執行）。
-它會自動：
-1. 將應用程式部署至 `C:\Program Files\WinMemoryOpt`。
-2. 在「開始功能表」建立應用程式捷徑。
-3. 自動啟動並常駐於系統匣中。
-
-*若要解除安裝，只需執行 `.\Install.ps1 -Uninstall` 即可。*
-
-### 手動快速啟動
-打開 PowerShell 終端機並執行：
-```powershell
-.\MemoryOptimizer.ps1
-```
-*(主程式具備 **背景自動脫離** 功能，它會安靜地在背景產生常駐行程，並立刻將終端機畫面還給您)*
-
-### 執行權限說明
-WinMemoryOpt 相容於**系統管理員**與**一般使用者**權限：
-- **管理員權限執行**：可釋放系統服務程序、清理全域 Standby 系統快取等高級系統 API 功能。
-- **一般權限執行**：會安全且優雅地降級，只針對當前使用者名下的應用程式（通常佔用 90% 以上實體 RAM）進行工作集清理，並在日誌記錄系統級 API 的存取限制警告。
-
----
-
-## 操作與互動
-
-- **滑鼠懸停**：顯示 compact 提示，包含目前使用率、門檻與釋放次數。
-- **連按兩下**：跳出詳細的系統狀態統計通知。
-- **按滑鼠右鍵**：開啟功能選單，可啟用/暫停監控、切換開機啟動、管理設定、開啟 Log、手動釋放記憶體或退出程式。
 
 ---
 
 ## 授權條款
 
 本專案基於 Apache License 2.0 授權條款開源 - 詳見 [LICENSE](LICENSE) 檔案。
-

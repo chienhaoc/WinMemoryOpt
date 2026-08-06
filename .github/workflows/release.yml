@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Build .NET Application
+        run: |
+          dotnet build src/WinMemoryOpt/WinMemoryOpt.csproj -c Release
+
+      - name: Install NSIS
+        run: |
+          choco install nsis -y
+
+      - name: Build NSIS Installer
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag -replace '^v', ''
+          Write-Host "Building installer for version: $version"
+          makensis /DPRODUCT_VERSION=$version installer/setup.nsi
+          
+          $installerName = "WinMemoryOpt-Setup-${version}.exe"
+          if (-not (Test-Path $installerName)) {
+              $installerName = (Get-ChildItem -Filter "WinMemoryOpt-Setup-*.exe" | Select-Object -First 1).Name
+          }
+          
+          $hash = (Get-FileHash -Path $installerName -Algorithm SHA256).Hash
+          Write-Host "Installer: $installerName"
+          Write-Host "SHA256: $hash"
+
+      - name: Upload Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-artifact
+          path: WinMemoryOpt-Setup-*.exe
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Installer Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: installer-artifact
+          path: ./dist
+
+      - name: Compute SHA256 and Generate Release Body
+        id: release_info
+        run: |
+          INSTALLER_PATH=$(ls ./dist/WinMemoryOpt-Setup-*.exe | head -n 1)
+          FILENAME=$(basename "$INSTALLER_PATH")
+          SHA256=$(sha256sum "$INSTALLER_PATH" | awk '{print $1}')
+          
+          echo "filepath=$INSTALLER_PATH" >> $GITHUB_OUTPUT
+          echo "filename=$FILENAME" >> $GITHUB_OUTPUT
+          echo "sha256=$SHA256" >> $GITHUB_OUTPUT
+          
+          cat << EOF > release_notes.md
+          ## Release ${{ github.ref_name }}
+
+          ### Downloads
+          - **File**: \`$FILENAME\`
+          - **SHA256**: \`$SHA256\`
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.release_info.outputs.filepath }}
+          body_path: release_notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
