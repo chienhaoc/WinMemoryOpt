@@ -37,9 +37,9 @@ jobs:
           Write-Host "Building installer for version: $version"
           & "C:\Program Files (x86)\NSIS\makensis.exe" /DPRODUCT_VERSION=$version installer/setup.nsi
           
-          $installerName = "WinMemoryOpt-Setup-${version}.exe"
+          $installerName = "installer\WinMemoryOpt-Setup-${version}.exe"
           if (-not (Test-Path $installerName)) {
-              $installerName = (Get-ChildItem -Filter "WinMemoryOpt-Setup-*.exe" | Select-Object -First 1).Name
+              $installerName = (Get-ChildItem -Path "installer" -Filter "WinMemoryOpt-Setup-*.exe" | Select-Object -First 1).FullName
           }
           
           $hash = (Get-FileHash -Path $installerName -Algorithm SHA256).Hash
@@ -50,7 +50,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installer-artifact
-          path: WinMemoryOpt-Setup-*.exe
+          path: installer/WinMemoryOpt-Setup-*.exe
 
   release:
     name: Create GitHub Release
