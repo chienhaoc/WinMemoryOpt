@@ -8,8 +8,13 @@ $projectRoot = Split-Path -Parent $scriptPath
 Write-Host "--- Starting Release Build Workflow ---" -ForegroundColor Cyan
 
 # 1. Clean previous build directories
+$csproj = Join-Path $projectRoot "src\WinMemoryOpt\WinMemoryOpt.csproj"
+[xml]$xml = Get-Content $csproj
+$version = $xml.Project.PropertyGroup.Version
+if (-not $version) { $version = "1.2.2" }
+
 $distDir = Join-Path $projectRoot "dist"
-$manifestsDir = Join-Path $projectRoot "manifests\o\Optico\WinMemoryOpt\1.2.1"
+$manifestsDir = Join-Path $projectRoot "manifests\o\Optico\WinMemoryOpt\$version"
 $zipFile = Join-Path $projectRoot "WinMemoryOpt.zip"
 
 if (Test-Path $distDir) { Remove-Item $distDir -Recurse -Force }
@@ -18,7 +23,6 @@ if (Test-Path $zipFile) { Remove-Item $zipFile -Force }
 
 # 2. Compile C# executable
 Write-Host "Compiling C# project..." -ForegroundColor Yellow
-$csproj = Join-Path $projectRoot "src\WinMemoryOpt\WinMemoryOpt.csproj"
 dotnet build $csproj -c Release
 
 if ($LASTEXITCODE -ne 0) {
@@ -61,17 +65,17 @@ Write-Host "Generating WinGet Manifests..." -ForegroundColor Yellow
 # 7.1 Version Manifest
 $versionYaml = @"
 PackageIdentifier: Optico.WinMemoryOpt
-PackageVersion: 1.2.1
+PackageVersion: $version
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.5.0
 "@
-[System.IO.File]::WriteAllText((Join-Path $manifestsDir "Optico.WinMemoryOpt.version.yaml"), $versionYaml)
+[System.IO.File]::WriteAllText((Join-Path $manifestsDir "Optico.WinMemoryOpt.yaml"), $versionYaml)
 
 # 7.2 Locale English Manifest
 $localeEnYaml = @"
 PackageIdentifier: Optico.WinMemoryOpt
-PackageVersion: 1.2.1
+PackageVersion: $version
 PackageLocale: en-US
 Publisher: Optico
 PublisherUrl: https://github.com/chienhaoc/WinMemoryOpt
@@ -88,15 +92,18 @@ ManifestVersion: 1.5.0
 # 7.3 Installer Manifest (contains the dynamic SHA256)
 $installerYaml = @"
 PackageIdentifier: Optico.WinMemoryOpt
-PackageVersion: 1.2.1
-InstallerType: zip
-NestedInstallerType: portable
-NestedInstallerFiles:
-  - RelativeFilePath: WinMemoryOpt.exe
-    PortableCommandAlias: winmemopt
+PackageVersion: $version
+InstallerType: nullsoft
+InstallModes:
+  - interactive
+  - silent
+InstallerSwitches:
+  Silent: /S
+  SilentWithProgress: /S
+UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/download/v1.2.1/WinMemoryOpt.zip
+    InstallerUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/download/v$version/WinMemoryOpt-Setup-$version.exe
     InstallerSha256: $zipHash
 ManifestType: installer
 ManifestVersion: 1.5.0
