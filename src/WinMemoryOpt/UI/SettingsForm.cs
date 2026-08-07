@@ -20,7 +20,7 @@ namespace WinMemoryOpt.UI
 
     public class SettingsForm : Form
     {
-        public event EventHandler<SettingsAppliedEventArgs> SettingsApplied;
+        public event EventHandler<SettingsAppliedEventArgs>? SettingsApplied;
 
         public int SelectedThreshold { get; private set; }
         public string SelectedMode { get; private set; }

@@ -12,6 +12,7 @@
     <Version>1.2.1</Version>
     <AssemblyTitle>Windows Memory Optimizer</AssemblyTitle>
     <AssemblyDescription>A lightweight system tray memory optimization utility for Windows.</AssemblyDescription>
+    <ApplicationIcon>app_icon.ico</ApplicationIcon>
     <Company>Optico</Company>
     <Product>WinMemoryOpt</Product>
     <Copyright>Copyright 2026 Optico</Copyright>

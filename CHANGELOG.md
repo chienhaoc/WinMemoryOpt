@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-08-07
+
+### Changed
+- **UI Notifications Overhaul**: Completely removed legacy Windows System Balloon Tips (which are frequently suppressed by Windows Focus Assist/Notification settings). Replaced all notifications with guaranteed **TopMost MessageBox** dialogs.
+- **Focus Mode Enhancement**: The Focus Mode completion dialog now explicitly extracts and displays the target foreground application's name and PID to provide clear visual confirmation of the protected process.
+- **Silent Background Operation**: The WMI automatic background memory release now operates in completely silent mode (log only) to prevent interruptive popups during gaming or full-screen activities.
+
+## [1.2.1] - 2026-08-06
+
+### Added
+- **Intelligent Dynamic Layout**: UI now features intelligent dynamic layout scaling that automatically calculates and adapts its dimensions based on system font size and localized string lengths.
+
 ## [1.2.0] - 2026-08-06
 
 ### Added

@@ -16,7 +16,7 @@ namespace WinMemoryOpt.UI
         private NotifyIcon _notifyIcon;
         private ContextMenuStrip _contextMenu;
         private Timer _uiTimer;
-        private Timer _focusTimer;
+        private Timer? _focusTimer;
         private MemoryOptimizer _optimizer;
         private AppConfig _config;
         private int _triggerCount;
@@ -26,9 +26,9 @@ namespace WinMemoryOpt.UI
         private DateTime? _lastTriggerTime;
         private IntPtr _lastIconHandle = IntPtr.Zero;
 
-        private ToolStripMenuItem _monitorItem;
-        private ToolStripMenuItem _bootItem;
-        private ToolStripMenuItem _focusItem;
+        private ToolStripMenuItem _monitorItem = null!;
+        private ToolStripMenuItem _bootItem = null!;
+        private ToolStripMenuItem _focusItem = null!;
 
         public TrayApplicationContext(AppConfig config)
         {
@@ -92,12 +92,12 @@ namespace WinMemoryOpt.UI
                 if (_monitoringActive)
                 {
                     AppLogger.Log("INFO", GetString("LogWmiResume"));
-                    _notifyIcon.ShowBalloonTip(2000, GetString("BalloonMonitorEnabled"), GetString("BalloonMonitorEnabledText"), ToolTipIcon.Info);
+                    MessageBox.Show(new Form { TopMost = true }, GetString("BalloonMonitorEnabledText"), GetString("BalloonMonitorEnabled"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 else
                 {
                     AppLogger.Log("INFO", GetString("LogWmiPause"));
-                    _notifyIcon.ShowBalloonTip(2000, GetString("BalloonMonitorDisabled"), GetString("BalloonMonitorDisabledText"), ToolTipIcon.Info);
+                    MessageBox.Show(new Form { TopMost = true }, GetString("BalloonMonitorDisabledText"), GetString("BalloonMonitorDisabled"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 UpdateTooltip();
             };
@@ -106,16 +106,20 @@ namespace WinMemoryOpt.UI
             _bootItem = new ToolStripMenuItem(GetString("MenuStartOnBoot"));
             _bootItem.Checked = MemoryOptimizer.IsStartOnBoot();
             _bootItem.Click += (s, e) => {
-                bool isNowBoot = !_bootItem.Checked;
-                bool success = MemoryOptimizer.SetStartOnBoot(isNowBoot);
-                _bootItem.Checked = success;
-                if (success)
+                bool targetState = !_bootItem.Checked;
+                bool actionSuccess = MemoryOptimizer.SetStartOnBoot(targetState);
+                
+                // 重新查詢真實狀態，確保勾勾與系統狀態一致
+                bool actualState = MemoryOptimizer.IsStartOnBoot();
+                _bootItem.Checked = actualState;
+
+                if (actionSuccess && actualState == targetState)
                 {
-                    _notifyIcon.ShowBalloonTip(2000, GetString("BalloonBootEnabled"), GetString("BalloonBootEnabledText"), ToolTipIcon.Info);
+                    MessageBox.Show(new Form { TopMost = true }, GetString(targetState ? "BalloonBootEnabledText" : "BalloonBootDisabledText"), GetString("BalloonBootEnabled"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 else
                 {
-                    _notifyIcon.ShowBalloonTip(2000, GetString("BalloonBootDisabled"), GetString("BalloonBootDisabledText"), ToolTipIcon.Info);
+                    MessageBox.Show(new Form { TopMost = true }, GetString("BalloonBootDisabledText"), GetString("BalloonBootDisabled"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             };
             _contextMenu.Items.Add(_bootItem);
@@ -151,7 +155,7 @@ namespace WinMemoryOpt.UI
                 _config.Save();
 
                 AppLogger.Log("INFO", $"Reinitialized. New Threshold set to: {_optimizer.Threshold}%");
-                _notifyIcon.ShowBalloonTip(3000, GetString("BalloonReinitTitle"), string.Format(GetString("BalloonReinitText"), _optimizer.Threshold, analysis.WarningsCount), ToolTipIcon.Info);
+                MessageBox.Show(new Form { TopMost = true }, string.Format(GetString("BalloonReinitText"), _optimizer.Threshold, analysis.WarningsCount), GetString("BalloonReinitTitle"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 UpdateTooltip();
             };
             _contextMenu.Items.Add(reinitItem);
@@ -179,11 +183,11 @@ namespace WinMemoryOpt.UI
                 if (res.Success)
                 {
                     _triggerCount++;
-                    _notifyIcon.ShowBalloonTip(3000, GetString("BalloonReleaseTitle"), string.Format(GetString("BalloonReleaseText"), res.ReclaimedMB, res.UsageBefore, res.UsageAfter), ToolTipIcon.Info);
+                    MessageBox.Show(new Form { TopMost = true }, string.Format(GetString("BalloonReleaseText"), res.ReclaimedMB, res.UsageBefore, res.UsageAfter), GetString("BalloonReleaseTitle"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 else
                 {
-                    _notifyIcon.ShowBalloonTip(3000, GetString("BalloonReleaseFail"), string.Format(GetString("BalloonReleaseFailText"), res.Details), ToolTipIcon.Error);
+                    MessageBox.Show(new Form { TopMost = true }, string.Format(GetString("BalloonReleaseFailText"), res.Details), GetString("BalloonReleaseFail"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 UpdateTooltip();
             };
@@ -241,20 +245,44 @@ namespace WinMemoryOpt.UI
                 _focusModeActive = false;
                 _focusItem.Text = GetString("MenuFocusMode");
                 AppLogger.Log("INFO", $"Focus Mode Disabled. Restored {restoredCount} apps.");
-                _notifyIcon.ShowBalloonTip(3000, GetString("FocusDisabled"), string.Format(GetString("FocusDisabledText"), restoredCount), ToolTipIcon.Info);
+                
+                string msg = string.Format(GetString("FocusDisabledText"), restoredCount);
+                MessageBox.Show(new Form { TopMost = true }, msg, GetString("FocusDisabled"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             else
             {
                 AppLogger.Log("INFO", "Focus Mode countdown started.");
-                _notifyIcon.ShowBalloonTip(5000, GetString("FocusStarting"), GetString("FocusStartingText"), ToolTipIcon.Warning);
+
+                DialogResult dr = MessageBox.Show(
+                    new Form { TopMost = true },
+                    GetString("FocusStartingText") + "\n\n" + (CultureInfo.CurrentUICulture.Name.StartsWith("zh") ? "點擊「確定」開始 5 秒倒數並切換視窗。" : "Click OK to start 5s countdown."), 
+                    GetString("FocusStarting"), 
+                    MessageBoxButtons.OKCancel, 
+                    MessageBoxIcon.Information);
+
+                if (dr != DialogResult.OK) return;
 
                 _focusTimer = new Timer { Interval = 5000 };
                 _focusTimer.Tick += (fs, fe) =>
                 {
-                    _focusTimer.Stop();
-                    _focusTimer.Dispose();
+                    if (fs is Timer t)
+                    {
+                        t.Stop();
+                        t.Dispose();
+                    }
+                    if (_focusTimer == fs) _focusTimer = null;
 
                     int fgPid = MemoryHelper.GetForegroundProcessId();
+                    string fgProcessName = "Unknown";
+                    try 
+                    {
+                        using (var p = Process.GetProcessById(fgPid))
+                        {
+                            fgProcessName = p.ProcessName;
+                        }
+                    } 
+                    catch { }
+
                     List<ProcessInfo> heavyApps = MemoryOptimizer.GetHeavyProcesses(10, 150);
                     int suppressedCount = 0;
                     _suppressedPids.Clear();
@@ -276,8 +304,11 @@ namespace WinMemoryOpt.UI
 
                     _focusModeActive = true;
                     _focusItem.Text = GetString("MenuFocusModeOff");
-                    AppLogger.Log("INFO", $"Focus Mode Activated! Suppressed {suppressedCount} apps. Protected Foreground PID: {fgPid}");
-                    _notifyIcon.ShowBalloonTip(3000, GetString("FocusEnabled"), string.Format(GetString("FocusEnabledText"), suppressedCount), ToolTipIcon.Info);
+                    AppLogger.Log("INFO", $"Focus Mode Activated! Suppressed {suppressedCount} apps. Protected Foreground PID: {fgPid} ({fgProcessName})");
+                    
+                    string activeMsg = string.Format(GetString("FocusEnabledText"), suppressedCount);
+                    activeMsg += $"\n\nForeground App: {fgProcessName} (PID: {fgPid})";
+                    MessageBox.Show(new Form { TopMost = true }, activeMsg, GetString("FocusEnabled"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 };
                 _focusTimer.Start();
             }
@@ -296,7 +327,7 @@ namespace WinMemoryOpt.UI
                 vmUsage, vmStats.FreeGB, vmStats.TotalGB,
                 _triggerCount, _optimizer.Mode, statusStr);
 
-            _notifyIcon.ShowBalloonTip(5000, GetString("StatsTitle"), msg, ToolTipIcon.Info);
+            MessageBox.Show(new Form { TopMost = true }, msg, GetString("StatsTitle"), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void UiTimer_Tick(object sender, EventArgs e)
@@ -316,7 +347,8 @@ namespace WinMemoryOpt.UI
                         if (res.Success)
                         {
                             _triggerCount++;
-                            _notifyIcon.ShowBalloonTip(4000, GetString("BalloonWmiTitle"), string.Format(GetString("BalloonWmiText"), _optimizer.Threshold, res.ReclaimedMB), ToolTipIcon.Info);
+                            // Silent auto release without balloon tip to prevent focus stealing or annoyance
+                            AppLogger.Log("INFO", string.Format(GetString("BalloonWmiText"), _optimizer.Threshold, res.ReclaimedMB));
                         }
                     }
                 }

@@ -309,6 +309,19 @@ namespace WinMemoryOpt.Core
         {
             try
             {
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = "schtasks.exe",
+                    Arguments = "/Query /TN \"WinMemoryOpt_AutoStart\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (Process? p = Process.Start(psi))
+                {
+                    p?.WaitForExit();
+                    if (p?.ExitCode == 0) return true;
+                }
+
                 using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false);
                 return key?.GetValue("WinMemoryOpt") != null;
             }
@@ -320,25 +333,73 @@ namespace WinMemoryOpt.Core
 
         public static bool SetStartOnBoot(bool enable)
         {
+            const string taskName = "WinMemoryOpt_AutoStart";
+            string exePath = Process.GetCurrentProcess().MainModule?.FileName ?? "";
+
             try
             {
-                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
-                if (key == null) return false;
-
                 if (enable)
                 {
-                    string path;
-                    using (var curr = Process.GetCurrentProcess()) { path = curr.MainModule?.FileName ?? ""; }
-                    key.SetValue("WinMemoryOpt", $"\"{path}\"");
+                    // Attempt Task Scheduler (Bypass UAC with HIGHEST privilege level at user logon)
+                    string formattedTr = $"\"{exePath}\"";
+                    ProcessStartInfo psi = new ProcessStartInfo
+                    {
+                        FileName = "schtasks.exe",
+                        Arguments = $"/Create /TN \"{taskName}\" /TR \"{formattedTr}\" /SC ONLOGON /RL HIGHEST /F",
+                        UseShellExecute = true,
+                        Verb = "runas",
+                        WindowStyle = ProcessWindowStyle.Hidden
+                    };
+
+                    using (Process? p = Process.Start(psi))
+                    {
+                        p?.WaitForExit();
+                        if (p?.ExitCode == 0)
+                        {
+                            AppLogger.Log("INFO", "Enabled auto-start via Task Scheduler (Bypass UAC / Highest Privilege).");
+                            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
+                            key?.DeleteValue("WinMemoryOpt", false);
+                            return true;
+                        }
+                    }
+
+                    // Fallback to Registry Run Key if standard user (non-admin command context)
+                    using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                    {
+                        key?.SetValue("WinMemoryOpt", $"\"{exePath}\"");
+                        AppLogger.Log("INFO", "Enabled auto-start via HKCU Registry Run Key (Fallback).");
+                    }
+                    return true;
                 }
                 else
                 {
-                    key.DeleteValue("WinMemoryOpt", false);
+                    // Delete Task Scheduler entry (Requires UAC elevation if created as HIGHEST)
+                    bool schtasksSuccess = false;
+                    ProcessStartInfo psi = new ProcessStartInfo
+                    {
+                        FileName = "schtasks.exe",
+                        Arguments = $"/Delete /TN \"{taskName}\" /F",
+                        UseShellExecute = true,
+                        Verb = "runas",
+                        WindowStyle = ProcessWindowStyle.Hidden
+                    };
+                    using (Process? p = Process.Start(psi))
+                    {
+                        p?.WaitForExit();
+                        if (p?.ExitCode == 0) schtasksSuccess = true;
+                    }
+
+                    using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                    {
+                        key?.DeleteValue("WinMemoryOpt", false);
+                    }
+                    AppLogger.Log("INFO", "Disabled auto-start on boot.");
+                    return schtasksSuccess || !IsStartOnBoot();
                 }
-                return true;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLogger.Log("ERROR", "SetStartOnBoot failed: " + ex.Message);
                 return false;
             }
         }

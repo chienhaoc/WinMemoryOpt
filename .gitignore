@@ -16,7 +16,7 @@ memory_opt.log.bak
 *.suo
 
 
-WinMemoryOpt.exe
+*.exe
 
 # Build output and zip releases
 WinMemoryOpt.zip

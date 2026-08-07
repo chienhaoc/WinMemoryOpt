@@ -16,7 +16,7 @@
   - **程序工作集整理 (Process Working Set)** (公開 Win32 API)：遍歷並壓縮程序的工作記憶體。
   - **系統快取清理 (System Standby List)** (未公開 NT API)：清空系統 Standby 備用快取。
   - **已修改頁面寫入 (Modified Page List)** (未公開 NT API)：強制寫入已修改頁面至硬碟以騰出 active 實體記憶體。
-- **一鍵專注/遊戲模式 (Focus Mode)**：倒數 5 秒後鎖定前景應用程式，自動抓出背景肥大軟體（Chrome、VS Code 等）強制壓縮其記憶體，並套用 Windows 11 **EcoQoS 效率模式** (Power Throttling) 壓制背景 CPU 搶佔，為遊戲或高效工作榨出最大效能！
+- **一鍵專注/遊戲模式 (Focus Mode)**：倒數 5 秒後鎖定前景應用程式，自動抓出背景肥大軟體（Chrome、VS Code 等）強制壓縮其記憶體，並套用 Windows 11 **EcoQoS 效率模式** (Power Throttling) 壓制背景 CPU 搶佔，為遊戲或高效工作榨出最大效能！具備 **TopMost 強制置頂對話框** 與精準前景程式名稱捕捉，完全突破 Windows 系統通知攔截限制。
 - **特定應用瘦身 (Targeted App Trimmer)**：提供背景高耗能軟體即時排行榜視窗，可單擊勾選並針對單一軟體精準瘦身。
 - **動態響應式 UI (Responsive Auto-Layout)**：全面採用 WinForms `TableLayoutPanel` 與 `SystemFonts` 自動縮放架構，完美適應 100%、125%、150% 等高 DPI 螢幕設定與字型縮放。
 - **多國語系與指令列切換**：自動適應系統語系（支援繁體中文與英文），並支援 `--en` 參數強制以英文介面啟動。
@@ -35,7 +35,7 @@ winget install Optico.WinMemoryOpt
 ```
 
 ### 透過安裝包安裝
-前往 [Releases](https://github.com/chienhaoc/WinMemoryOpt/releases) 下載 `WinMemoryOpt-Setup-1.2.0.exe` 並執行安裝。
+前往 [Releases](https://github.com/chienhaoc/WinMemoryOpt/releases) 下載 `WinMemoryOpt-Setup-1.2.2.exe` 並執行安裝。
 
 ### 手動啟動與語系切換
 ```cmd

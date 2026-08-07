@@ -16,7 +16,7 @@ A lightweight, native C# (.NET Framework 4.8) system tray memory optimization ut
   - **Process Working Set Trimming** (Public Win32 API): Iterates and trims the working sets of applications.
   - **Standby Memory List Purging** (Undocumented NT API): Clears system standby caches.
   - **Modified Page List Flushing** (Undocumented NT API): Flushes modified pages to disk.
-- **1-Click Focus/Gaming Mode**: Provides a 5-second countdown to lock onto your foreground app, automatically compressing background memory hogs and applying Windows 11's **EcoQoS Efficiency Mode** (Power Throttling) to maximize performance for games or heavy workloads.
+- **1-Click Focus/Gaming Mode**: Provides a 5-second countdown to lock onto your foreground app, automatically compressing background memory hogs and applying Windows 11's **EcoQoS Efficiency Mode** (Power Throttling) to maximize performance for games or heavy workloads. Features **TopMost** notification dialogs and precise foreground application name tracking to bypass system notification suppression.
 - **Targeted App Trimmer**: Precision per-application memory compression dialog to select and trim individual memory-heavy applications.
 - **Responsive Auto-Layout UI**: Full WinForms `TableLayoutPanel` and `SystemFonts` DPI scaling integration ensures all dialogs seamlessly adapt to 100%, 125%, 150%, and custom DPI scaling settings.
 - **i18n & Language Override**: Auto-localizes UI between English and Traditional Chinese based on OS culture. Also supports `--en` flag to force English UI rendering.
@@ -36,7 +36,7 @@ winget install Optico.WinMemoryOpt
 ```
 
 ### Installation via Setup Package
-Download `WinMemoryOpt-Setup-1.2.0.exe` from [Releases](https://github.com/chienhaoc/WinMemoryOpt/releases) and run the installer.
+Download `WinMemoryOpt-Setup-1.2.2.exe` from [Releases](https://github.com/chienhaoc/WinMemoryOpt/releases) and run the installer.
 
 ### Manual Launch & Language Override
 ```cmd
