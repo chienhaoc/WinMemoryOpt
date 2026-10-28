@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 
@@ -6,6 +7,14 @@ namespace WinMemoryOpt.Core
 {
     public class MemoryHelper
     {
+        private static readonly HashSet<string> ProtectedProcessNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "OneDrive", "OneDrive.Sync.Service", "svchost", "System", "Registry",
+            "csrss", "wininit", "services", "lsass", "winlogon", "dwm", "explorer",
+            "MsMpEng", "SearchApp", "SearchIndexer", "RuntimeBroker", "Memory Compression",
+            "WinMemoryOpt"
+        };
+
         // SystemMemoryListInformation = 80
         private const int SystemMemoryListInformation = 80;
 
@@ -186,6 +195,11 @@ namespace WinMemoryOpt.Core
                         proc.Dispose();
                         continue;
                     }
+
+                    if (ProtectedProcessNames.Contains(proc.ProcessName))
+                    {
+                        continue;
+                    }
                     
                     bool success = SetProcessWorkingSetSize(proc.Handle, new IntPtr(-1), new IntPtr(-1));
                     if (success)
@@ -218,6 +232,11 @@ namespace WinMemoryOpt.Core
             {
                 using (Process proc = Process.GetProcessById(processId))
                 {
+                    if (ProtectedProcessNames.Contains(proc.ProcessName))
+                    {
+                        return false;
+                    }
+
                     bool success = SetProcessWorkingSetSize(proc.Handle, new IntPtr(-1), new IntPtr(-1));
                     if (!success)
                     {

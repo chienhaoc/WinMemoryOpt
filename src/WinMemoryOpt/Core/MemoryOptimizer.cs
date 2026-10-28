@@ -32,6 +32,14 @@ namespace WinMemoryOpt.Core
 
     public class MemoryOptimizer
     {
+        private static readonly HashSet<string> ProtectedProcessNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "OneDrive", "OneDrive.Sync.Service", "svchost", "System", "Registry",
+            "csrss", "wininit", "services", "lsass", "winlogon", "dwm", "explorer",
+            "MsMpEng", "SearchApp", "SearchIndexer", "RuntimeBroker", "Memory Compression",
+            "WinMemoryOpt"
+        };
+
         private int _warningsCount = 0;
         private readonly AppConfig _config;
         public int Threshold { get; set; }
@@ -178,9 +186,7 @@ namespace WinMemoryOpt.Core
                         break;
                     case "Auto":
                         int countAuto = MemoryHelper.PurgeWorkingSets();
-                        uint statusStandby = MemoryHelper.PurgeStandbyList(false);
-                        uint statusMod = MemoryHelper.FlushModifiedPageList();
-                        details = $"Auto mode: Trimmed {countAuto} processes, Standby status: 0x{statusStandby:X}, Modified status: 0x{statusMod:X}";
+                        details = $"Auto mode: Trimmed {countAuto} eligible processes; skipped global cache purges for stability.";
                         break;
                     default:
                         AppLogger.Log("WARN", $"Unknown release mode: {execMode}. Defaulting to Auto.");
@@ -193,16 +199,17 @@ namespace WinMemoryOpt.Core
                 GlobalMemoryStatusEx(statsAfter);
                 double memAfterMB = statsAfter.ullAvailPhys / (1024.0 * 1024.0);
                 double savedMB = Math.Round(memAfterMB - memBeforeMB, 2);
+                bool meaningfulImprovement = savedMB >= 0;
                 
                 double pctBefore = totalMemMB > 0 ? Math.Round(((totalMemMB - memBeforeMB) / totalMemMB) * 100, 1) : 0;
                 double pctAfter = totalMemMB > 0 ? Math.Round(((totalMemMB - memAfterMB) / totalMemMB) * 100, 1) : 0;
 
-                AppLogger.Log("SUCCESS", $"{details} Reclaimed: {savedMB} MB. Memory usage went from {pctBefore}% to {pctAfter}%.");
+                AppLogger.Log(meaningfulImprovement ? "SUCCESS" : "WARN", $"{details} Reclaimed: {savedMB} MB. Memory usage went from {pctBefore}% to {pctAfter}%.");
                 
                 return new MemoryReleaseResult
                 {
-                    Success = success,
-                    ReclaimedMB = savedMB,
+                    Success = success && meaningfulImprovement,
+                    ReclaimedMB = Math.Max(0, savedMB),
                     Details = details,
                     UsageBefore = pctBefore,
                     UsageAfter = pctAfter,
@@ -270,6 +277,12 @@ namespace WinMemoryOpt.Core
                     continue;
                 }
 
+                if (ProtectedProcessNames.Contains(p.Name))
+                {
+                    AppLogger.Log("INFO", $"Action -> Skipped: {p.Name} (PID: {p.Id}) | Rule: Protected system/sync process");
+                    continue;
+                }
+
                 if (badApps.Contains(p.Name))
                 {
                     MemoryHelper.PurgeProcessWorkingSetById(p.Id);
@@ -289,19 +302,19 @@ namespace WinMemoryOpt.Core
                 }
             }
 
-            uint statusStandby = MemoryHelper.PurgeStandbyList(false);
-            AppLogger.Log("INFO", $"Action -> Purging OS Cache | Rule: Defense Posture Sweep. Standby status: 0x{statusStandby:X}");
+            AppLogger.Log("INFO", "Action -> Skipped global standby-list purge | Rule: Safe automatic mode");
 
             var statsAfter = new MEMORYSTATUSEX();
             GlobalMemoryStatusEx(statsAfter);
-            double savedMB = Math.Round((statsAfter.ullAvailPhys - freeMem) / (1024.0 * 1024.0), 2);
+            double savedMB = Math.Round(((double)statsAfter.ullAvailPhys - (double)freeMem) / (1024.0 * 1024.0), 2);
             
-            AppLogger.Log("SUCCESS", $"Decision Engine completed. Reclaimed: {savedMB} MB.");
+            bool meaningfulImprovement = savedMB >= 32;
+            AppLogger.Log(meaningfulImprovement ? "SUCCESS" : "WARN", $"Decision Engine completed. Reclaimed: {savedMB} MB. Meaningful improvement: {meaningfulImprovement}.");
 
             return new DecisionResult
             {
-                Success = true,
-                ReclaimedMB = savedMB
+                Success = meaningfulImprovement,
+                ReclaimedMB = Math.Max(0, savedMB)
             };
         }
 

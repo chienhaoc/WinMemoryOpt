@@ -1,3 +1,8 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$InstallerPath
+)
+
 # Build-Release.ps1
 # Automates compiling, zipping, and generating WinGet manifests for WinMemoryOpt
 
@@ -12,6 +17,12 @@ $csproj = Join-Path $projectRoot "src\WinMemoryOpt\WinMemoryOpt.csproj"
 [xml]$xml = Get-Content $csproj
 $version = $xml.Project.PropertyGroup.Version
 if (-not $version) { $version = "1.2.2" }
+
+$installer = Get-Item -LiteralPath $InstallerPath -ErrorAction Stop
+if ($installer.PSIsContainer -or $installer.Name -ne "WinMemoryOpt-Setup-$version.exe") {
+    throw "Installer must be named WinMemoryOpt-Setup-$version.exe."
+}
+$installerHash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
 
 $distDir = Join-Path $projectRoot "dist"
 $manifestsDir = Join-Path $projectRoot "manifests\o\Optico\WinMemoryOpt\$version"
@@ -47,14 +58,8 @@ if (-not (Test-Path $zipFile)) {
 }
 Write-Host "ZIP created successfully: $zipFile" -ForegroundColor Green
 
-# 5. Compute SHA256 Hash
-Write-Host "Calculating SHA256 hash of ZIP archive..." -ForegroundColor Yellow
-$hashStream = [System.IO.File]::OpenRead($zipFile)
-$sha256 = [System.Security.Cryptography.SHA256]::Create()
-$hashBytes = $sha256.ComputeHash($hashStream)
-$hashStream.Close()
-$zipHash = [System.BitConverter]::ToString($hashBytes).Replace("-", "").ToUpper()
-Write-Host "SHA256: $zipHash" -ForegroundColor Green
+# 5. Report the hash of the installer referenced by the manifest
+Write-Host "Installer SHA256: $installerHash" -ForegroundColor Green
 
 # 6. Create Winget manifests directory
 New-Item -ItemType Directory -Path $manifestsDir -Force | Out-Null
@@ -104,7 +109,7 @@ UpgradeBehavior: install
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/download/v$version/WinMemoryOpt-Setup-$version.exe
-    InstallerSha256: $zipHash
+    InstallerSha256: $installerHash
 ManifestType: installer
 ManifestVersion: 1.5.0
 "@

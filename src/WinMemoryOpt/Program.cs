@@ -22,12 +22,6 @@ namespace WinMemoryOpt
             {
                 if (!createdNew)
                 {
-                    bool isZh = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
-                    MessageBox.Show(
-                        isZh ? "WinMemoryOptimizer 已經在執行中。" : "WinMemoryOptimizer is already running.",
-                        isZh ? "警告" : "Warning",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
                     return;
                 }
 

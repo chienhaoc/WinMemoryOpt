@@ -24,6 +24,7 @@ namespace WinMemoryOpt.UI
         private bool _focusModeActive;
         private List<int> _suppressedPids;
         private DateTime? _lastTriggerTime;
+        private DateTime _nextAutomaticAction = DateTime.MinValue;
         private IntPtr _lastIconHandle = IntPtr.Zero;
 
         private ToolStripMenuItem _monitorItem = null!;
@@ -337,13 +338,14 @@ namespace WinMemoryOpt.UI
             if (_monitoringActive)
             {
                 DateTime now = DateTime.Now;
-                if (!_lastTriggerTime.HasValue || (now - _lastTriggerTime.Value).TotalSeconds >= 30)
+                if (now >= _nextAutomaticAction && (!_lastTriggerTime.HasValue || (now - _lastTriggerTime.Value).TotalSeconds >= 30))
                 {
                     double currentUsagePercent = MemoryOptimizer.GetCurrentMemoryUsagePercent();
                     if (currentUsagePercent >= _optimizer.Threshold)
                     {
                         _lastTriggerTime = now;
                         DecisionResult res = _optimizer.InvokeDecisionEngine();
+                        _nextAutomaticAction = now.Add(res.Success ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(5));
                         if (res.Success)
                         {
                             _triggerCount++;
