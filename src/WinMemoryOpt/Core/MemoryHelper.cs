@@ -15,19 +15,18 @@ namespace WinMemoryOpt.Core
             "WinMemoryOpt"
         };
 
+        public static bool IsProtectedProcessName(string name) => ProtectedProcessNames.Contains(name);
+
         // SystemMemoryListInformation = 80
         private const int SystemMemoryListInformation = 80;
 
         // Commands for SystemMemoryListInformation
         public enum SystemMemoryListCommand
         {
-            MemoryPurgeActiveAndStandbyList = 0,
-            MemoryPurgeTransactionProperties = 1,
             MemoryEmptyWorkingSets = 2,
             MemoryFlushModifiedList = 3,
             MemoryPurgeStandbyList = 4,
-            MemoryPurgeLowPriorityStandbyList = 5,
-            MemoryCollapsePhysicalMemory = 6
+            MemoryPurgeLowPriorityStandbyList = 5
         }
 
         [DllImport("ntdll.dll")]
@@ -164,7 +163,8 @@ namespace WinMemoryOpt.Core
                 tp.Privilege.Luid = luid;
                 tp.Privilege.Attributes = SE_PRIVILEGE_ENABLED;
 
-                return AdjustTokenPrivileges(hToken, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+                bool adjusted = AdjustTokenPrivileges(hToken, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+                return adjusted && Marshal.GetLastWin32Error() == 0;
             }
             finally
             {
@@ -182,78 +182,88 @@ namespace WinMemoryOpt.Core
             return q && p;
         }
 
-        public static int PurgeWorkingSets()
+        public sealed class WorkingSetBatchResult
         {
-            int count = 0;
-            Process[] processes = Process.GetProcesses();
-            foreach (Process proc in processes)
-            {
-                try
-                {
-                    if (proc.Id == 0)
-                    {
-                        proc.Dispose();
-                        continue;
-                    }
-
-                    if (ProtectedProcessNames.Contains(proc.ProcessName))
-                    {
-                        continue;
-                    }
-                    
-                    bool success = SetProcessWorkingSetSize(proc.Handle, new IntPtr(-1), new IntPtr(-1));
-                    if (success)
-                    {
-                        count++;
-                    }
-                    else
-                    {
-                        if (EmptyWorkingSet(proc.Handle))
-                        {
-                            count++;
-                        }
-                    }
-                }
-                catch
-                {
-                    // Ignore processes we don't have access to
-                }
-                finally
-                {
-                    proc.Dispose();
-                }
-            }
-            return count;
+            public int Succeeded { get; set; }
+            public int Failed { get; set; }
+            public int Skipped { get; set; }
+            public string Reason { get; set; } = "";
         }
 
-        public static bool PurgeProcessWorkingSetById(int processId)
+        // One manually requested batch is limited; targeted cleanup remains separately available.
+        public static WorkingSetBatchResult PurgeWorkingSets(System.Threading.CancellationToken cancellationToken = default)
+        {
+            const int maxTargets = 20;
+            var result = new WorkingSetBatchResult();
+            foreach (var selected in MemoryOptimizer.GetHeavyProcesses(maxTargets, 0))
+            {
+                if (cancellationToken.IsCancellationRequested)
+                { result.Reason = "Cancelled; remaining targets not attempted."; break; }
+                bool StillAllowed()
+                {
+                    return ForegroundPolicy.Refresh(() => AssessCurrentForeground(selected)) == TargetOutcome.Succeeded;
+                }
+                if (!StillAllowed()) { result.Skipped++; continue; }
+                TargetOutcome targetOutcome = PurgeProcessWorkingSet(selected, cancellationToken, StillAllowed);
+                if (targetOutcome == TargetOutcome.Succeeded) result.Succeeded++;
+                else if (targetOutcome == TargetOutcome.Blocked)
+                { result.Skipped++; }
+                else
+                {
+                    result.Failed++;
+                }
+            }
+            return result;
+        }
+
+        private static TargetOutcome AssessCurrentForeground(ProcessInfo selected)
         {
             try
             {
-                using (Process proc = Process.GetProcessById(processId))
+                int pid = GetForegroundProcessId();
+                using (var foreground = Process.GetProcessById(pid))
                 {
-                    if (ProtectedProcessNames.Contains(proc.ProcessName))
-                    {
-                        return false;
-                    }
-
-                    bool success = SetProcessWorkingSetSize(proc.Handle, new IntPtr(-1), new IntPtr(-1));
-                    if (!success)
-                    {
-                        success = EmptyWorkingSet(proc.Handle);
-                    }
-                    return success;
+                    string name = foreground.ProcessName;
+                    long start = foreground.StartTime.ToUniversalTime().Ticks;
+                    bool valid = ProcessSnapshot.TryGetParents(out var parents);
+                    return ForegroundPolicy.Assess(pid, name, selected.Id, selected.Name, valid ? parents : null,
+                        ProcessSnapshot.MatchesForeground(pid, name, start), IsProtectedProcessName(selected.Name));
                 }
             }
-            catch
+            catch { return TargetOutcome.Blocked; }
+        }
+
+        // Reopen and verify the selected process immediately before the operation.
+        public static TargetOutcome PurgeProcessWorkingSet(ProcessInfo selected, System.Threading.CancellationToken cancellationToken = default, Func<bool>? preflight = null)
+        {
+            bool attempted = false;
+            try
             {
-                return false;
+                using (var process = Process.GetProcessById(selected.Id))
+                {
+                    if (!ProcessIdentity.Matches(selected.Id, selected.StartTimeUtc.Ticks, process.Id, process.StartTime.ToUniversalTime().Ticks) ||
+                        !string.Equals(selected.Name, process.ProcessName, StringComparison.OrdinalIgnoreCase) ||
+                        IsProtectedProcessName(process.ProcessName)) return TargetOutcome.Blocked;
+                    using (var handle = ProcessAccess.OpenWorkingSetTarget(selected.Id, selected.StartTimeUtc.Ticks))
+                    {
+                        return WorkingSetAttempt.RunDetailed(
+                            () => { attempted = true; bool ok = SetProcessWorkingSetSize(handle.DangerousGetHandle(), new IntPtr(-1), new IntPtr(-1)); if (!ok) AppLogger.Log("WARN", $"SetProcessWorkingSetSize failed: Win32 error {Marshal.GetLastWin32Error()}"); return ok; },
+                            () => { attempted = true; bool ok = EmptyWorkingSet(handle.DangerousGetHandle()); if (!ok) AppLogger.Log("WARN", $"EmptyWorkingSet failed: Win32 error {Marshal.GetLastWin32Error()}"); return ok; }, cancellationToken, preflight);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                string error = ex is System.ComponentModel.Win32Exception win32 ? win32.NativeErrorCode.ToString() : "unavailable";
+                AppLogger.Log("WARN", $"Working set target unavailable: {ex.GetType().Name}; Win32 error: {error}");
+                return attempted ? TargetOutcome.Failed : TargetOutcome.Blocked;
             }
         }
 
         public static uint PurgeStandbyList(bool lowPriorityOnly = false)
         {
-            EnableMemoryPrivileges();
+            if (!EnableMemoryPrivileges())
+                AppLogger.Log("WARN", "One or more requested memory privileges could not be enabled; NT status will determine the operation result.");
             
             SystemMemoryListCommand cmd = lowPriorityOnly 
                 ? SystemMemoryListCommand.MemoryPurgeLowPriorityStandbyList 
@@ -280,7 +290,8 @@ namespace WinMemoryOpt.Core
 
         public static uint FlushModifiedPageList()
         {
-            EnableMemoryPrivileges();
+            if (!EnableMemoryPrivileges())
+                AppLogger.Log("WARN", "One or more requested memory privileges could not be enabled; NT status will determine the operation result.");
 
             int commandVal = (int)SystemMemoryListCommand.MemoryFlushModifiedList;
             IntPtr pCommand = Marshal.AllocHGlobal(sizeof(int));
@@ -303,7 +314,8 @@ namespace WinMemoryOpt.Core
 
         public static uint PurgeSystemWorkingSets()
         {
-            EnableMemoryPrivileges();
+            if (!EnableMemoryPrivileges())
+                AppLogger.Log("WARN", "One or more requested memory privileges could not be enabled; NT status will determine the operation result.");
 
             int commandVal = (int)SystemMemoryListCommand.MemoryEmptyWorkingSets;
             IntPtr pCommand = Marshal.AllocHGlobal(sizeof(int));
@@ -329,37 +341,6 @@ namespace WinMemoryOpt.Core
             return DestroyIcon(hIcon);
         }
 
-        public static bool SetEfficiencyMode(int processId, bool enable)
-        {
-            try
-            {
-                using (Process proc = Process.GetProcessById(processId))
-                {
-                    PROCESS_POWER_THROTTLING_STATE state = new PROCESS_POWER_THROTTLING_STATE();
-                    state.Version = 1; 
-                    state.ControlMask = 1; 
-                    state.StateMask = enable ? 1u : 0u;
-
-                    bool result = SetProcessInformation(proc.Handle, 4, ref state, (uint)Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE)));
-                    
-                    if (enable) {
-                        if (proc.PriorityClass != ProcessPriorityClass.Idle) {
-                            proc.PriorityClass = ProcessPriorityClass.Idle;
-                        }
-                    } else {
-                        if (proc.PriorityClass == ProcessPriorityClass.Idle) {
-                            proc.PriorityClass = ProcessPriorityClass.Normal;
-                        }
-                    }
-                    return result;
-                }
-            }
-            catch
-            {
-                return false;
-            }
-        }
-        
         public static int GetForegroundProcessId()
         {
             IntPtr hWnd = GetForegroundWindow();

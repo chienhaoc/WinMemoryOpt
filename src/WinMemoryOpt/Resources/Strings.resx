@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -11,7 +11,7 @@
     <value>Query Config</value>
   </data>
   <data name="MenuTitle" xml:space="preserve">
-    <value>Memory Optimizer (WMI Monitoring)</value>
+    <value>Memory Optimizer</value>
   </data>
   <data name="MenuExit" xml:space="preserve">
     <value>Exit/Close App</value>
@@ -24,13 +24,13 @@ Memory usage: {1}% -&gt; {2}%</value>
     <value>Manual Optimize</value>
   </data>
   <data name="DescAuto" xml:space="preserve">
-    <value>Recommended: Intelligent Mode. Safely compresses app memory and clears standby caches for maximum yield.</value>
+    <value>Manual Auto trims up to 20 eligible process working sets; it does not clear standby cache. Results may be temporary.</value>
   </data>
   <data name="BalloonBootEnabled" xml:space="preserve">
     <value>Setting Updated</value>
   </data>
   <data name="TrimDesc" xml:space="preserve">
-    <value>Select specific high-memory applications to aggressively compress their memory footprint to disk.</value>
+    <value>Select processes to trim (none are selected by default). Current foreground relationships are protected where identifiable. Effects may be temporary and can increase paging.</value>
   </data>
   <data name="BalloonWmiText" xml:space="preserve">
     <value>Memory usage reached threshold {0}%. Reclaimed {1} MB.</value>
@@ -57,7 +57,7 @@ Memory usage: {1}% -&gt; {2}%</value>
     <value>Memory Optimizer (WMI Active)</value>
   </data>
   <data name="TooltipPaused" xml:space="preserve">
-    <value>RAM: {0}% | VM: {1}%
+    <value>RAM: {0}% | Commit: {1}%
 (Monitoring Paused)</value>
   </data>
   <data name="MenuStartOnBoot" xml:space="preserve">
@@ -85,7 +85,7 @@ Memory usage: {1}% -&gt; {2}%</value>
     <value>Paused</value>
   </data>
   <data name="TooltipUsage" xml:space="preserve">
-    <value>RAM: {0}% | VM: {1}%
+    <value>RAM: {0}% | Commit: {1}%
 Threshold: {2}% | Triggers: {3}</value>
   </data>
   <data name="BalloonReinitText" xml:space="preserve">
@@ -99,7 +99,7 @@ Low memory warnings found: {1}</value>
     <value>Optimization Threshold (%):</value>
   </data>
   <data name="TooltipUsageCompact" xml:space="preserve">
-    <value>R:{0}% V:{1}% | T:{2}% | C:{3}</value>
+    <value>R:{0}% C:{1}% | T:{2}% | C:{3}</value>
   </data>
   <data name="BalloonReleaseFailText" xml:space="preserve">
     <value>Error: {0}</value>
@@ -162,7 +162,7 @@ Low memory warnings found: {1}</value>
     <value>Reinitialize (Scan Logs)</value>
   </data>
   <data name="SettingsMode" xml:space="preserve">
-    <value>Memory Release Mode:</value>
+    <value>Manual cleanup mode:</value>
   </data>
   <data name="BalloonHeavyTitle" xml:space="preserve">
     <value>Active Response: Heavy App Trimmed</value>
@@ -187,8 +187,8 @@ Low memory warnings found: {1}</value>
 ---------------------
 Threshold: {0}%
 RAM Usage: {1}% ({2} GB Free / {3} GB Total)
-VM Usage: {4}% ({5} GB Free / {6} GB Total)
-Auto Release Count: {7} times
+System commit: {4}% ({5} GB committed / {6} GB limit)
+Automatic batches with successful API calls: {7}
 Release Mode: {8}
 Monitoring State: {9}</value>
   </data>
@@ -226,6 +226,6 @@ Monitoring State: {9}</value>
     <value>🚀 Enable Focus Mode</value>
   </data>
   <data name="DescProcessWorkingSet" xml:space="preserve">
-    <value>Safe: Process Working Set. Compresses idle memory of running apps to the pagefile without flushing system caches.</value>
+    <value>Trim up to 20 eligible process working sets. This can increase paging; effects may be temporary.</value>
   </data>
 </root>

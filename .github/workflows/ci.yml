@@ -18,20 +18,35 @@ jobs:
         run: |
           Invoke-ScriptAnalyzer -Path .\ -Recurse -Severity Error -ErrorAction Stop
 
-  release:
-    name: Create Release Archive
-    needs: analyze
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+  dotnet:
+    name: Build and policy simulations
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Create Release Zip
-        run: |
-          zip -r WinMemoryOpt.zip . -x "*.git*" -x ".github/*" -x "scripts/*"
-          
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v1
+      - uses: actions/setup-dotnet@v4
         with:
-          files: WinMemoryOpt.zip
-          generate_release_notes: true
+          dotnet-version: '9.0.x'
+      - name: Build application
+        run: dotnet build src/WinMemoryOpt/WinMemoryOpt.csproj -c Release
+      - name: Run policy simulations
+        run: dotnet run --project tests/WinMemoryOpt.PolicyTests/WinMemoryOpt.PolicyTests.csproj -c Release
+      - name: Run configuration migration tests
+        run: dotnet run --project tests/WinMemoryOpt.ConfigTests/WinMemoryOpt.ConfigTests.csproj -c Release
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          choco install nsis -y
+          if ($LASTEXITCODE -ne 0) { throw "NSIS installation failed." }
+      - name: Compile and check installer metadata
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content src/WinMemoryOpt/WinMemoryOpt.csproj
+          $version = [string]$project.Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid project version." }
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DPRODUCT_VERSION=$version installer/setup.nsi
+          if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed." }
+          $path = "installer\WinMemoryOpt-Setup-$version.exe"
+          if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Installer missing." }
+          $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $path).Path)
+          $actual = [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
+          if ($actual -ne [version]"$version.0") { throw "Installer file version does not match project version." }

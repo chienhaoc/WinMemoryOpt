@@ -1,7 +1,11 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$InstallerPath
+    [string]$InstallerPath,
+    [Parameter(Mandatory = $true)]
+    [string]$OutputDirectory
 )
+
+$ErrorActionPreference = "Stop"
 
 # Build-Release.ps1
 # Automates compiling, zipping, and generating WinGet manifests for WinMemoryOpt
@@ -12,43 +16,54 @@ $projectRoot = Split-Path -Parent $scriptPath
 
 Write-Host "--- Starting Release Build Workflow ---" -ForegroundColor Cyan
 
-# 1. Clean previous build directories
+# 1. Validate the candidate and require a fresh output directory
 $csproj = Join-Path $projectRoot "src\WinMemoryOpt\WinMemoryOpt.csproj"
 [xml]$xml = Get-Content $csproj
 $version = $xml.Project.PropertyGroup.Version
-if (-not $version) { $version = "1.2.2" }
+if (-not $version -or $version -notmatch '^\d+\.\d+\.\d+$') { throw "Project version must be a three-part version." }
 
 $installer = Get-Item -LiteralPath $InstallerPath -ErrorAction Stop
 if ($installer.PSIsContainer -or $installer.Name -ne "WinMemoryOpt-Setup-$version.exe") {
     throw "Installer must be named WinMemoryOpt-Setup-$version.exe."
 }
-$installerHash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
+$candidateVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($installer.FullName)
+$expectedVersion = [version]($version + ".0")
+if ($candidateVersion.FileMajorPart -ne $expectedVersion.Major -or
+    $candidateVersion.FileMinorPart -ne $expectedVersion.Minor -or
+    $candidateVersion.FileBuildPart -ne $expectedVersion.Build -or
+    $candidateVersion.FilePrivatePart -ne $expectedVersion.Revision) {
+    throw "Candidate installer file version must match project version $expectedVersion."
+}
+$initialInstallerHash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+# Never delete or overwrite an existing release directory. The installer supplied
+# by the caller is the candidate artifact; this script does not build that file.
+$output = [System.IO.Path]::GetFullPath($OutputDirectory)
+if (Test-Path -LiteralPath $output) {
+    if (-not (Test-Path -LiteralPath $output -PathType Container)) { throw "OutputDirectory must be a directory." }
+    if (Get-ChildItem -LiteralPath $output -Force | Select-Object -First 1) { throw "OutputDirectory must be empty." }
+} else {
+    New-Item -ItemType Directory -Path $output -ErrorAction Stop | Out-Null
+}
+$distDir = Join-Path $output "dist"
+$manifestsDir = Join-Path $output "manifests\o\Optico\WinMemoryOpt\$version"
+$zipFile = Join-Path $output "WinMemoryOpt.zip"
 
-$distDir = Join-Path $projectRoot "dist"
-$manifestsDir = Join-Path $projectRoot "manifests\o\Optico\WinMemoryOpt\$version"
-$zipFile = Join-Path $projectRoot "WinMemoryOpt.zip"
-
-if (Test-Path $distDir) { Remove-Item $distDir -Recurse -Force }
-if (Test-Path $manifestsDir) { Remove-Item $manifestsDir -Recurse -Force }
-if (Test-Path $zipFile) { Remove-Item $zipFile -Force }
-
-# 2. Compile C# executable
+# 2. Compile directly into the fresh distribution directory so stale files from
+# earlier builds cannot be included in the ZIP.
 Write-Host "Compiling C# project..." -ForegroundColor Yellow
-dotnet build $csproj -c Release
+New-Item -ItemType Directory -Path $distDir -ErrorAction Stop | Out-Null
+dotnet build $csproj -c Release --output $distDir
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Compilation failed. Aborting release build."
     exit 1
 }
 
-# 3. Assemble distribution package
-Write-Host "Assembling distribution directory..." -ForegroundColor Yellow
-New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+# Re-read the exact candidate after build; do not substitute a locally rebuilt file.
+$installerHash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+if ($installerHash -ne $initialInstallerHash) { throw "Candidate installer changed during build." }
 
-$binDir = Join-Path $projectRoot "src\WinMemoryOpt\bin\Release\net48"
-Copy-Item (Join-Path $binDir "*") -Destination $distDir -Recurse
-
-# 4. Compress to ZIP
+# 3. Compress the fresh distribution directory to ZIP
 Write-Host "Creating ZIP archive..." -ForegroundColor Yellow
 Compress-Archive -Path "$distDir\*" -DestinationPath $zipFile -Force
 
@@ -115,5 +130,20 @@ ManifestVersion: 1.5.0
 "@
 [System.IO.File]::WriteAllText((Join-Path $manifestsDir "Optico.WinMemoryOpt.installer.yaml"), $installerYaml)
 
+$commit = (& git -C $projectRoot rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-fA-F]{40}$') { throw "Cannot determine source commit." }
+$dirty = [bool](& git -C $projectRoot status --porcelain --untracked-files=normal)
+if ($LASTEXITCODE -ne 0) { throw "Cannot determine worktree status." }
+$provenance = [ordered]@{
+    SourceCommit = $commit
+    WorktreeDirty = $dirty
+    ProjectVersion = $version
+    CandidateInstaller = $installer.Name
+    CandidateFileVersion = $expectedVersion.ToString()
+    CandidateSha256 = $installerHash
+    Note = "Caller supplied installer; build origin and published download are not verified."
+}
+$provenance | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output "provenance.json") -Encoding UTF8
+if ((Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash -ne $installerHash) { throw "Candidate installer changed during generation." }
 Write-Host "Manifests generated successfully at $manifestsDir" -ForegroundColor Green
 Write-Host "Build complete!" -ForegroundColor Green

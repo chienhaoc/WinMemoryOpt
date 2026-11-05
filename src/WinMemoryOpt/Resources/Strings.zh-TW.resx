@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -11,7 +11,7 @@
     <value>設定檔查詢</value>
   </data>
   <data name="MenuTitle" xml:space="preserve">
-    <value>記憶體最佳化工具 (WMI 監控中)</value>
+    <value>記憶體最佳化工具</value>
   </data>
   <data name="MenuExit" xml:space="preserve">
     <value>離開/關閉 App</value>
@@ -24,13 +24,13 @@
     <value>手動記憶體釋放</value>
   </data>
   <data name="DescAuto" xml:space="preserve">
-    <value>推薦：智慧綜合模式。先壓縮應用程式記憶體，再清理系統備用快取，兼顧安全與最大釋放量。</value>
+    <value>手動 Auto 每次最多縮減 20 個符合條件的程序 working set，不清理備用快取；效果可能短暫。</value>
   </data>
   <data name="BalloonBootEnabled" xml:space="preserve">
     <value>設定成功</value>
   </data>
   <data name="TrimDesc" xml:space="preserve">
-    <value>勾選佔用過高記憶體的特定應用程式，手動強制將它們的閒置記憶體壓縮回硬碟。</value>
+    <value>請勾選要縮減工作集的程序（預設不勾選）。可辨識的目前前景程序關係會受到保護；效果可能短暫，並可能增加換頁。</value>
   </data>
   <data name="BalloonWmiText" xml:space="preserve">
     <value>記憶體使用率已達臨界值 {0}%，WMI 自動釋放完成！
@@ -58,7 +58,7 @@
     <value>記憶體最佳化工具 (WMI 監控中)</value>
   </data>
   <data name="TooltipPaused" xml:space="preserve">
-    <value>RAM: {0}% | 虛擬: {1}%
+    <value>RAM: {0}% | Commit: {1}%
 (已暫停自動監控)</value>
   </data>
   <data name="MenuStartOnBoot" xml:space="preserve">
@@ -86,7 +86,7 @@
     <value>已暫停監控</value>
   </data>
   <data name="TooltipUsage" xml:space="preserve">
-    <value>RAM: {0}% | 虛擬: {1}%
+    <value>RAM: {0}% | Commit: {1}%
 門檻: {2}% | 次數: {3}</value>
   </data>
   <data name="BalloonReinitText" xml:space="preserve">
@@ -100,7 +100,7 @@
     <value>優化臨界值門檻 (百分比 %):</value>
   </data>
   <data name="TooltipUsageCompact" xml:space="preserve">
-    <value>R:{0}% V:{1}% | 門:{2}% | 次:{3}</value>
+    <value>R:{0}% C:{1}% | 門:{2}% | 次:{3}</value>
   </data>
   <data name="BalloonReleaseFailText" xml:space="preserve">
     <value>錯誤: {0}</value>
@@ -163,7 +163,7 @@
     <value>重新初始化 (掃描 Log)</value>
   </data>
   <data name="SettingsMode" xml:space="preserve">
-    <value>記憶體釋放模式:</value>
+    <value>手動清理模式：</value>
   </data>
   <data name="BalloonHeavyTitle" xml:space="preserve">
     <value>即時壓制: 肥大程式已壓縮</value>
@@ -188,8 +188,8 @@
 ---------------------
 目前的門檻臨界值: {0}%
 RAM 使用率: {1}% ({2} GB 空閒 / {3} GB 總計)
-虛擬記憶體: {4}% ({5} GB 空閒 / {6} GB 總計)
-自動記憶體釋放次數: {7} 次
+系統 commit: {4}% ({5} GB 已提交 / {6} GB 上限)
+自動 API 成功的批次: {7} 次
 目前的釋放模式: {8}
 自動監控狀態: {9}</value>
   </data>
@@ -227,6 +227,6 @@ RAM 使用率: {1}% ({2} GB 空閒 / {3} GB 總計)
     <value>🚀 啟用遊戲/專注模式</value>
   </data>
   <data name="DescProcessWorkingSet" xml:space="preserve">
-    <value>安全：僅應用程式工作集。將目前執行中軟體的閒置記憶體壓縮回硬碟，不影響系統快取。</value>
+    <value>每次最多縮減 20 個符合條件的程序 working set；可能增加換頁，效果也可能短暫。</value>
   </data>
 </root>

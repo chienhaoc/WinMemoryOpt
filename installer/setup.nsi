@@ -1,4 +1,8 @@
 !include "MUI2.nsh"
+!include "StrFunc.nsh"
+!include "LogicLib.nsh"
+${StrStr}
+${UnStrStr}
 
 !ifndef PRODUCT_VERSION
   !define PRODUCT_VERSION "1.2.3"
@@ -14,7 +18,13 @@
 
 Name "${PRODUCT_NAME}"
 OutFile "WinMemoryOpt-Setup-${PRODUCT_VERSION}.exe"
+VIProductVersion "${PRODUCT_VERSION}.0"
+VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
+VIAddVersionKey "ProductVersion" "${PRODUCT_VERSION}"
+VIAddVersionKey "FileVersion" "${PRODUCT_VERSION}.0"
+VIAddVersionKey "FileDescription" "${PRODUCT_NAME} installer"
 InstallDir "$PROGRAMFILES64\WinMemoryOpt"
+InstallDirRegKey HKLM "${PRODUCT_UNINST_KEY}" "InstallLocation"
 RequestExecutionLevel admin
 
 !insertmacro MUI_PAGE_WELCOME
@@ -31,20 +41,26 @@ RequestExecutionLevel admin
 !insertmacro MUI_LANGUAGE "TradChinese"
 
 Section "MainSection" SEC01
-  ; 關閉執行中的舊版 WinMemoryOpt
-  ExecWait 'taskkill /F /IM WinMemoryOpt.exe'
+  ; Do not terminate a running instance: it may have focus-mode state to restore.
+  nsExec::ExecToStack 'tasklist.exe /FI "IMAGENAME eq WinMemoryOpt.exe" /FO CSV /NH'
+  Pop $0
+  Pop $1
+  ${StrStr} $2 $1 'WinMemoryOpt.exe'
+  ${If} $0 != 0
+  ${OrIf} $2 != ""
+    MessageBox MB_OK|MB_ICONSTOP "Close WinMemoryOpt before installing or upgrading. No files were installed." /SD IDOK
+    Abort
+  ${EndIf}
 
   ; 安裝主程式
   SetOutPath "$INSTDIR"
   File "..\src\WinMemoryOpt\bin\Release\net48\WinMemoryOpt.exe"
-  File /nonfatal /r "..\src\WinMemoryOpt\bin\Release\net48\zh-TW"
+  File "..\src\WinMemoryOpt\bin\Release\net48\WinMemoryOpt.exe.config"
+  SetOutPath "$INSTDIR\zh-TW"
+  File "..\src\WinMemoryOpt\bin\Release\net48\zh-TW\WinMemoryOpt.resources.dll"
+  SetOutPath "$INSTDIR"
 
-  ; 建立開機啟動 (Bypass UAC 最高權限工作排程)
-  ExecWait 'schtasks /Create /TN "WinMemoryOpt_AutoStart" /TR "$INSTDIR\WinMemoryOpt.exe" /SC ONLOGON /RL HIGHEST /F'
-
-  ; 清理可能殘留的 Registry Run 機碼 (避免與 Task Scheduler 衝突造成雙重啟動)
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "WinMemoryOpt"
-  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "WinMemoryOpt"
+  ; Preserve existing scheduled task and Run entries, including a disabled choice.
 
   ; 建立捷徑
   CreateDirectory "$SMPROGRAMS\WinMemoryOpt"
@@ -52,6 +68,7 @@ Section "MainSection" SEC01
   CreateShortcut "$SMPROGRAMS\WinMemoryOpt\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
 
   ; 註冊軟體清單 (Add/Remove Programs)
+  WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "DisplayName" "${PRODUCT_NAME}"
   WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "UninstallString" "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
@@ -65,8 +82,16 @@ Section "MainSection" SEC01
 SectionEnd
 
 Section "Uninstall"
-  ; 關閉執行中程式與刪除工作排程
-  ExecWait 'taskkill /F /IM WinMemoryOpt.exe'
+  ; A graceful application exit is required before removing files or startup entries.
+  nsExec::ExecToStack 'tasklist.exe /FI "IMAGENAME eq WinMemoryOpt.exe" /FO CSV /NH'
+  Pop $0
+  Pop $1
+  ${UnStrStr} $2 $1 'WinMemoryOpt.exe'
+  ${If} $0 != 0
+  ${OrIf} $2 != ""
+    MessageBox MB_OK|MB_ICONSTOP "Close WinMemoryOpt before uninstalling. Nothing was removed." /SD IDOK
+    Abort
+  ${EndIf}
   ExecWait 'schtasks /Delete /TN "WinMemoryOpt_AutoStart" /F'
 
   ; 清理開機啟動登錄檔殘留
@@ -75,6 +100,9 @@ Section "Uninstall"
 
   ; 移除檔案與捷徑
   Delete "$INSTDIR\WinMemoryOpt.exe"
+  Delete "$INSTDIR\WinMemoryOpt.exe.config"
+  Delete "$INSTDIR\zh-TW\WinMemoryOpt.resources.dll"
+  RMDir "$INSTDIR\zh-TW"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 

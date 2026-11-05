@@ -12,6 +12,9 @@ jobs:
   build:
     name: Build Installer
     runs-on: windows-latest
+    outputs:
+      sha256: ${{ steps.installer.outputs.sha256 }}
+      filename: ${{ steps.installer.outputs.filename }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,24 +28,41 @@ jobs:
         run: |
           dotnet build src/WinMemoryOpt/WinMemoryOpt.csproj -c Release
 
+      - name: Run simulations
+        shell: pwsh
+        run: |
+          dotnet run --project tests/WinMemoryOpt.PolicyTests/WinMemoryOpt.PolicyTests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Policy simulations failed." }
+          dotnet run --project tests/WinMemoryOpt.ConfigTests/WinMemoryOpt.ConfigTests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Configuration tests failed." }
+
       - name: Install NSIS
         run: |
           choco install nsis -y
 
       - name: Build NSIS Installer
+        id: installer
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
           $version = $tag -replace '^v', ''
+          [xml]$project = Get-Content src/WinMemoryOpt/WinMemoryOpt.csproj
+          if ($project.Project.PropertyGroup.Version -ne $version) { throw "Tag and project versions do not match." }
           Write-Host "Building installer for version: $version"
           & "C:\Program Files (x86)\NSIS\makensis.exe" /DPRODUCT_VERSION=$version installer/setup.nsi
           
           $installerName = "installer\WinMemoryOpt-Setup-${version}.exe"
-          if (-not (Test-Path $installerName)) {
-              $installerName = (Get-ChildItem -Path "installer" -Filter "WinMemoryOpt-Setup-*.exe" | Select-Object -First 1).FullName
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $installerName)) {
+              throw "Installer build failed or expected installer is missing."
           }
+          $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $installerName).Path)
+          $actual = [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
+          if ($actual -ne [version]"$version.0") { throw "Installer file version does not match project version." }
           
           $hash = (Get-FileHash -Path $installerName -Algorithm SHA256).Hash
+          "path=$installerName" >> $env:GITHUB_OUTPUT
+          "filename=$(Split-Path -Leaf $installerName)" >> $env:GITHUB_OUTPUT
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
           Write-Host "Installer: $installerName"
           Write-Host "SHA256: $hash"
 
@@ -50,7 +70,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installer-artifact
-          path: installer/WinMemoryOpt-Setup-*.exe
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
 
   release:
     name: Create GitHub Release
@@ -65,10 +86,16 @@ jobs:
 
       - name: Compute SHA256 and Generate Release Body
         id: release_info
+        env:
+          EXPECTED_FILENAME: ${{ needs.build.outputs.filename }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
-          INSTALLER_PATH=$(ls ./dist/WinMemoryOpt-Setup-*.exe | head -n 1)
-          FILENAME=$(basename "$INSTALLER_PATH")
-          SHA256=$(sha256sum "$INSTALLER_PATH" | awk '{print $1}')
+          set -euo pipefail
+          FILENAME="$EXPECTED_FILENAME"
+          INSTALLER_PATH="./dist/$FILENAME"
+          test -f "$INSTALLER_PATH"
+          SHA256=$(sha256sum "$INSTALLER_PATH" | awk '{print toupper($1)}')
+          test "$SHA256" = "$EXPECTED_SHA256" || { echo "Downloaded artifact hash mismatch" >&2; exit 1; }
           
           echo "filepath=$INSTALLER_PATH" >> $GITHUB_OUTPUT
           echo "filename=$FILENAME" >> $GITHUB_OUTPUT
@@ -76,6 +103,8 @@ jobs:
           
           cat << EOF > release_notes.md
           ## Release ${{ github.ref_name }}
+
+          Source commit: ${{ github.sha }}
 
           ### Downloads
           - **File**: \`$FILENAME\`

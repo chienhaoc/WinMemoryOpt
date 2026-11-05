@@ -30,10 +30,6 @@ namespace WinMemoryOpt
 
                 AppConfig config = AppConfig.Load();
                 
-                AnalysisResult analysisResult = EventLogAnalyzer.Analyze(config.EventLogDays, config.Threshold);
-                config.Threshold = analysisResult.RecommendedThreshold;
-                config.Save();
-
                 Application.Run(new UI.TrayApplicationContext(config));
             }
         }

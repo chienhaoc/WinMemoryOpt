@@ -12,42 +12,55 @@ namespace WinMemoryOpt.Core
         public string Name { get; set; } = "";
         public int Id { get; set; }
         public double WorkingSetMB { get; set; }
+        public DateTime StartTimeUtc { get; set; }
     }
 
     public class MemoryReleaseResult
     {
-        public bool Success { get; set; }
-        public double ReclaimedMB { get; set; }
+        public ApiOutcome Outcome { get; set; } = ApiOutcome.NotExecuted;
+        public bool Success => Outcome == ApiOutcome.Success;
+        public double? AvailableChangeMB { get; set; }
         public string Details { get; set; } = "";
-        public double UsageBefore { get; set; }
-        public double UsageAfter { get; set; }
-        public string? HeavyApps { get; set; }
+        public double? UsageBefore { get; set; }
+        public double? UsageAfter { get; set; }
     }
 
     public class DecisionResult
     {
-        public bool Success { get; set; }
-        public double ReclaimedMB { get; set; }
+        public OperationOutcome Outcome { get; set; } = OperationOutcome.NotExecuted;
+        public OperationOutcome ApiOutcome { get; set; } = OperationOutcome.NotExecuted;
+        public double? AvailableChangeMB { get; set; }
     }
 
     public class MemoryOptimizer
     {
-        private static readonly HashSet<string> ProtectedProcessNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "OneDrive", "OneDrive.Sync.Service", "svchost", "System", "Registry",
-            "csrss", "wininit", "services", "lsass", "winlogon", "dwm", "explorer",
-            "MsMpEng", "SearchApp", "SearchIndexer", "RuntimeBroker", "Memory Compression",
-            "WinMemoryOpt"
-        };
-
+        private static string DescribeRam(PhysicalMemorySample? sample) => sample == null ? "unavailable" :
+            $"available bytes={sample.AvailableBytes}, total bytes={sample.TotalBytes}";
         private int _warningsCount = 0;
         private readonly AppConfig _config;
+        private readonly IManualOperationBackend _manualBackend;
+        private readonly Func<PhysicalMemorySample?> _manualSampler;
+        private readonly Action<string, string> _manualLog;
+        private readonly IAutomaticTargetBackend _automaticBackend;
+        private readonly Func<PhysicalMemorySample?> _automaticRamSampler;
+        private readonly Func<CommitSample?> _automaticCommitSampler;
+        private readonly Action<string, string> _automaticLog;
         public int Threshold { get; set; }
         public string Mode { get; set; }
 
-        public MemoryOptimizer(AppConfig config)
+        public MemoryOptimizer(AppConfig config, IManualOperationBackend? manualBackend = null,
+            Func<PhysicalMemorySample?>? manualSampler = null, Action<string, string>? manualLog = null,
+            IAutomaticTargetBackend? automaticBackend = null, Func<PhysicalMemorySample?>? automaticRamSampler = null,
+            Func<CommitSample?>? automaticCommitSampler = null, Action<string, string>? automaticLog = null)
         {
             _config = config;
+            _manualBackend = manualBackend ?? new WindowsManualOperationBackend();
+            _manualSampler = manualSampler ?? TryGetPhysicalSample;
+            _manualLog = manualLog ?? AppLogger.Log;
+            _automaticBackend = automaticBackend ?? new WindowsAutomaticTargetBackend();
+            _automaticRamSampler = automaticRamSampler ?? TryGetPhysicalSample;
+            _automaticCommitSampler = automaticCommitSampler ?? CommitMetrics.TryRead;
+            _automaticLog = automaticLog ?? AppLogger.Log;
             Threshold = config.Threshold;
             Mode = config.Mode;
         }
@@ -75,40 +88,18 @@ namespace WinMemoryOpt.Core
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX lpBuffer);
 
-        public static double GetCurrentMemoryUsagePercent()
+        public static PhysicalMemorySample? TryGetPhysicalSample()
         {
             var stats = new MEMORYSTATUSEX();
-            if (GlobalMemoryStatusEx(stats) && stats.ullTotalPhys > 0)
-            {
-                return Math.Round((double)(stats.ullTotalPhys - stats.ullAvailPhys) / stats.ullTotalPhys * 100.0, 2);
-            }
-            return 0;
+            return GlobalMemoryStatusEx(stats) ? PhysicalMemorySample.FromBytes(stats.ullTotalPhys, stats.ullAvailPhys) : null;
         }
 
-        public static (double FreeGB, double TotalGB) GetMemoryStats()
+        public static bool TryGetPressureSample(out double usagePercent, out double availableMB)
         {
-            var stats = new MEMORYSTATUSEX();
-            if (GlobalMemoryStatusEx(stats))
-            {
-                return (
-                    Math.Round(stats.ullAvailPhys / (1024.0 * 1024.0 * 1024.0), 2),
-                    Math.Round(stats.ullTotalPhys / (1024.0 * 1024.0 * 1024.0), 2)
-                );
-            }
-            return (0, 0);
-        }
-
-        public static (double FreeGB, double TotalGB) GetVirtualMemoryStats()
-        {
-            var stats = new MEMORYSTATUSEX();
-            if (GlobalMemoryStatusEx(stats))
-            {
-                return (
-                    Math.Round(stats.ullAvailPageFile / (1024.0 * 1024.0 * 1024.0), 2),
-                    Math.Round(stats.ullTotalPageFile / (1024.0 * 1024.0 * 1024.0), 2)
-                );
-            }
-            return (0, 0);
+            var sample = TryGetPhysicalSample();
+            usagePercent = sample?.UsagePercent ?? 0;
+            availableMB = sample?.AvailableMB ?? 0;
+            return sample != null;
         }
 
         public static List<ProcessInfo> GetHeavyProcesses(int topCount = 3, long minWorkingSetMB = 500)
@@ -126,6 +117,7 @@ namespace WinMemoryOpt.Core
                         {
                             Name = p.ProcessName,
                             Id = p.Id,
+                            StartTimeUtc = p.StartTime.ToUniversalTime(),
                             WorkingSetMB = Math.Round(wsMB, 2)
                         });
                     }
@@ -143,179 +135,122 @@ namespace WinMemoryOpt.Core
             return result.OrderByDescending(p => p.WorkingSetMB).Take(topCount).ToList();
         }
 
-        public MemoryReleaseResult InvokeMemoryRelease(string? mode = null)
+        public MemoryReleaseResult InvokeMemoryRelease(string? mode = null, System.Threading.CancellationToken cancellationToken = default)
         {
             string execMode = mode ?? Mode;
-            AppLogger.Log("INFO", $"Memory release triggered. Mode: {execMode}");
-            
-            var statsBefore = new MEMORYSTATUSEX();
-            GlobalMemoryStatusEx(statsBefore);
-            double memBeforeMB = statsBefore.ullAvailPhys / (1024.0 * 1024.0);
-            double totalMemMB = statsBefore.ullTotalPhys / (1024.0 * 1024.0);
-
-            var heavyProcs = GetHeavyProcesses(3, 500);
-            string? heavyProcNames = null;
-            if (heavyProcs.Count > 0)
+            PhysicalMemorySample? Sample()
             {
-                heavyProcNames = string.Join(", ", heavyProcs.Select(p => $"{p.Name} ({p.WorkingSetMB} MB)"));
-                AppLogger.Log("WARN", $"Active Response: Detected heavy applications running: {heavyProcNames}. Preparing aggressive trim.");
+                try { return _manualSampler(); }
+                catch (Exception ex)
+                {
+                    _manualLog("WARN", "Manual memory measurement unavailable: " + ex.Message);
+                    return null;
+                }
             }
-
-            bool success = true;
-            string details = "";
-
             try
             {
+                if (cancellationToken.IsCancellationRequested) return new MemoryReleaseResult { Details = "Cancelled before operation." };
+                var before = Sample();
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    _manualLog("WARN", "Manual operation cancelled after measurement; no API was invoked.");
+                    return new MemoryReleaseResult { Details = "Cancelled before operation." };
+                }
+                ApiOutcome outcome;
+                string details;
                 switch (execMode)
                 {
+                    case "Auto":
                     case "ProcessWorkingSet":
-                        int count = MemoryHelper.PurgeWorkingSets();
-                        details = $"Trimmed working sets of {count} processes.";
+                        var batch = _manualBackend.TrimWorkingSets(cancellationToken);
+                        outcome = OperationResultClassifier.FromBatch(batch.Succeeded, batch.Failed, !string.IsNullOrEmpty(batch.Reason));
+                        details = $"Working set API: succeeded={batch.Succeeded}, failed={batch.Failed}, skipped={batch.Skipped}; maximum 20 candidates. {batch.Reason}";
                         break;
                     case "SystemStandbyList":
-                        uint status = MemoryHelper.PurgeStandbyList(false);
-                        details = $"Purged standby list. status: 0x{status:X}";
-                        break;
                     case "ModifiedPageList":
-                        status = MemoryHelper.FlushModifiedPageList();
-                        details = $"Flushed modified page list. status: 0x{status:X}";
-                        break;
                     case "SystemWorkingSets":
-                        status = MemoryHelper.PurgeSystemWorkingSets();
-                        details = $"Purged system-wide working sets. status: 0x{status:X}";
-                        break;
-                    case "Auto":
-                        int countAuto = MemoryHelper.PurgeWorkingSets();
-                        details = $"Auto mode: Trimmed {countAuto} eligible processes; skipped global cache purges for stability.";
+                        uint status = execMode == "SystemStandbyList" ? _manualBackend.PurgeStandbyList() :
+                            execMode == "ModifiedPageList" ? _manualBackend.FlushModifiedPageList() : _manualBackend.PurgeSystemWorkingSets();
+                        outcome = NativeStatus.IsSuccess(status) ? ApiOutcome.Success : ApiOutcome.Failure;
+                        details = $"{execMode} NTSTATUS: 0x{status:X8}. System-wide operation; per-process exclusions do not apply.";
                         break;
                     default:
-                        AppLogger.Log("WARN", $"Unknown release mode: {execMode}. Defaulting to Auto.");
-                        int countDef = MemoryHelper.PurgeWorkingSets();
-                        details = $"Default mode: Trimmed {countDef} processes.";
-                        break;
+                        return new MemoryReleaseResult { Outcome = ApiOutcome.NotExecuted, Details = "Unknown mode; no operation performed." };
                 }
-
-                var statsAfter = new MEMORYSTATUSEX();
-                GlobalMemoryStatusEx(statsAfter);
-                double memAfterMB = statsAfter.ullAvailPhys / (1024.0 * 1024.0);
-                double savedMB = Math.Round(memAfterMB - memBeforeMB, 2);
-                bool meaningfulImprovement = savedMB >= 0;
-                
-                double pctBefore = totalMemMB > 0 ? Math.Round(((totalMemMB - memBeforeMB) / totalMemMB) * 100, 1) : 0;
-                double pctAfter = totalMemMB > 0 ? Math.Round(((totalMemMB - memAfterMB) / totalMemMB) * 100, 1) : 0;
-
-                AppLogger.Log(meaningfulImprovement ? "SUCCESS" : "WARN", $"{details} Reclaimed: {savedMB} MB. Memory usage went from {pctBefore}% to {pctAfter}%.");
-                
+                var after = Sample();
+                double? change = OperationResultClassifier.AvailableChange(before?.AvailableMB, after?.AvailableMB);
+                string measurement = change.HasValue
+                    ? $"Immediate available RAM change: {change.Value:F2} MB; this does not establish sustained improvement."
+                    : "Memory measurement unavailable; effect cannot be determined.";
+                details = $"API result: {outcome}. " + details + " " + measurement;
+                _manualLog(outcome == ApiOutcome.Success ? "INFO" : "WARN", $"Manual mode={execMode}; {details} RAM before: {DescribeRam(before)}; RAM after: {DescribeRam(after)}.");
                 return new MemoryReleaseResult
                 {
-                    Success = success && meaningfulImprovement,
-                    ReclaimedMB = Math.Max(0, savedMB),
+                    Outcome = outcome,
+                    AvailableChangeMB = change,
                     Details = details,
-                    UsageBefore = pctBefore,
-                    UsageAfter = pctAfter,
-                    HeavyApps = heavyProcNames
+                    UsageBefore = before?.UsagePercent,
+                    UsageAfter = after?.UsagePercent
                 };
             }
             catch (Exception ex)
             {
-                AppLogger.Log("ERROR", $"Failed to execute memory release: {ex.Message}");
-                return new MemoryReleaseResult
-                {
-                    Success = false,
-                    ReclaimedMB = 0,
-                    Details = $"Error: {ex.Message}",
-                    UsageBefore = 0,
-                    UsageAfter = 0,
-                    HeavyApps = null
-                };
+                _manualLog("ERROR", "Manual memory operation failed: " + ex.Message);
+                return new MemoryReleaseResult { Outcome = ApiOutcome.Failure, Details = "Operation failed: " + ex.Message };
             }
         }
 
-        public DecisionResult InvokeDecisionEngine()
+        public DecisionResult InvokeDecisionEngine(System.Threading.CancellationToken cancellationToken = default, string eventId = "", int round = 0)
         {
-            var stats = new MEMORYSTATUSEX();
-            GlobalMemoryStatusEx(stats);
-            double totalMem = stats.ullTotalPhys;
-            double freeMem = stats.ullAvailPhys;
-            double currentUsagePercent = totalMem > 0 ? Math.Round(((totalMem - freeMem) / totalMem) * 100, 2) : 0;
-
-            if (currentUsagePercent < 60)
+            void Log(string level, string message) => _automaticLog(level, $"Automatic event={eventId}; round={round}; {message}");
+            var policy = _config.Policy?.Copy();
+            int triggerThreshold = Threshold;
+            if (policy == null || !policy.IsValid())
             {
-                AppLogger.Log("DEBUG", $"Logic -> Memory usage is below 60% ({currentUsagePercent}%). Healthy state, action aborted.");
-                return new DecisionResult { Success = false, ReclaimedMB = 0 };
+                Log("WARN", "Automatic operation not executed: invalid policy configuration.");
+                return new DecisionResult { Outcome = OperationOutcome.NotExecuted };
             }
-
-            string defensePosture = "Standard";
-            if (_warningsCount > 5) defensePosture = "Aggressive";
-            else if (_warningsCount > 0) defensePosture = "Guarded";
-
-            AppLogger.Log("INFO", $"Logic -> Triggered Optimization. Defense Posture: {defensePosture}. Current Usage: {currentUsagePercent}%");
-
-            int fgPid = MemoryHelper.GetForegroundProcessId();
-            string? fgProcName = null;
-            if (fgPid > 0)
+            PhysicalMemorySample? ReadRam()
             {
-                try
-                {
-                    using (var fgProc = Process.GetProcessById(fgPid))
-                    {
-                        fgProcName = fgProc.ProcessName;
-                        AppLogger.Log("INFO", $"Action -> Protecting foreground app: {fgProcName} (PID: {fgPid})");
-                    }
-                }
-                catch { }
+                try { return _automaticRamSampler(); }
+                catch (Exception ex) { Log("WARN", "Automatic RAM measurement unavailable: " + ex.Message); return null; }
             }
-
-            var heavyProcs = GetHeavyProcesses(10, 200);
-            var badApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "chrome", "msedge", "devenv", "Code", "Discord", "Teams" };
-
-            foreach (var p in heavyProcs)
+            CommitSample? ReadCommit()
             {
-                if (fgPid > 0 && p.Id == fgPid)
-                {
-                    AppLogger.Log("INFO", $"Action -> Skipped: {p.Name} (PID: {p.Id}) | Rule: Foreground App Protection");
-                    continue;
-                }
-
-                if (ProtectedProcessNames.Contains(p.Name))
-                {
-                    AppLogger.Log("INFO", $"Action -> Skipped: {p.Name} (PID: {p.Id}) | Rule: Protected system/sync process");
-                    continue;
-                }
-
-                if (badApps.Contains(p.Name))
-                {
-                    MemoryHelper.PurgeProcessWorkingSetById(p.Id);
-                    AppLogger.Log("INFO", $"Action -> Suppressing: {p.Name} (PID: {p.Id}) | Rule: Matched BadAppsDB (Currently {p.WorkingSetMB} MB)");
-                }
-                else
-                {
-                    try
-                    {
-                        using (var proc = Process.GetProcessById(p.Id))
-                        {
-                            MemoryHelper.EmptyWorkingSet(proc.Handle);
-                            AppLogger.Log("INFO", $"Action -> Micro-optimizing: {p.Name} (PID: {p.Id}) | Rule: WorkingSet > 200MB (Currently {p.WorkingSetMB} MB)");
-                        }
-                    }
-                    catch { }
-                }
+                try { return _automaticCommitSampler(); }
+                catch (Exception ex) { Log("WARN", "Automatic commit measurement unavailable: " + ex.Message); return null; }
             }
-
-            AppLogger.Log("INFO", "Action -> Skipped global standby-list purge | Rule: Safe automatic mode");
-
-            var statsAfter = new MEMORYSTATUSEX();
-            GlobalMemoryStatusEx(statsAfter);
-            double savedMB = Math.Round(((double)statsAfter.ullAvailPhys - (double)freeMem) / (1024.0 * 1024.0), 2);
-            
-            bool meaningfulImprovement = savedMB >= 32;
-            AppLogger.Log(meaningfulImprovement ? "SUCCESS" : "WARN", $"Decision Engine completed. Reclaimed: {savedMB} MB. Meaningful improvement: {meaningfulImprovement}.");
-
-            return new DecisionResult
+            PhysicalMemorySample? before = ReadRam();
+            CommitSample? commitBefore = ReadCommit();
+            string? Check(PhysicalMemorySample? ram, CommitSample? commit) => AutomaticPreflight.BlockReason(
+                ram?.UsagePercent, ram?.AvailableMB, commit != null && commit.IsValid() ? (double?)commit.UsagePercent : null, triggerThreshold, policy.CommitStopPercent, cancellationToken);
+            string? blockReason = Check(before, commitBefore);
+            if (blockReason != null)
             {
-                Success = meaningfulImprovement,
-                ReclaimedMB = Math.Max(0, savedMB)
-            };
+                Log("WARN", "Automatic operation not executed: " + blockReason);
+                return new DecisionResult { Outcome = OperationOutcome.NotExecuted };
+            }
+            var foreground = _automaticBackend.GetForeground();
+            if (foreground == null || foreground.Pid <= 0 || foreground.StartTicks <= 0 || ForegroundPolicy.IsAmbiguousHost(foreground.Name))
+            {
+                Log("WARN", "Automatic operation not executed: foreground unavailable.");
+                return new DecisionResult { Outcome = OperationOutcome.NotExecuted };
+            }
+            var candidates = _automaticBackend.GetCandidates(policy.MaxTargets);
+            BatchOutcome batch = AutomaticBatch.Run(candidates, policy.MaxTargets, cancellationToken,
+                target => _automaticBackend.Apply(target, foreground, () => Check(ReadRam(), ReadCommit()), cancellationToken));
+            var after = ReadRam();
+            var commitAfter = ReadCommit();
+            double? change = OperationResultClassifier.AvailableChange(before?.AvailableMB, after?.AvailableMB);
+            OperationOutcome apiOutcome = batch.ToOperationOutcome();
+            bool validCommitAfter = commitAfter != null && commitAfter.IsValid();
+            OperationOutcome outcome = apiOutcome != OperationOutcome.Success ? apiOutcome :
+                after == null || !validCommitAfter ? OperationOutcome.MeasurementUnavailable :
+                commitAfter!.UsagePercent >= policy.CommitStopPercent ? OperationOutcome.CommitPressure : apiOutcome;
+            string DescribeCommit(CommitSample? sample) => sample == null ? "unavailable" :
+                $"committed MB={sample.CommittedMB:R}, limit MB={sample.LimitMB:R}, usage percent={sample.UsagePercent:R}";
+            Log(outcome == OperationOutcome.Success ? "INFO" : "WARN", $"Decision Engine API result: {apiOutcome}; policy outcome: {outcome}; succeeded={batch.Succeeded}; failed={batch.Failed}; skipped={batch.Skipped}; cancelled={batch.Cancelled}; blocked={batch.Blocked}; exception={batch.ErrorType}; Win32 error={batch.NativeError}; RAM before: {DescribeRam(before)}; RAM after: {DescribeRam(after)}; commit before: {DescribeCommit(commitBefore)}; commit after: {DescribeCommit(commitAfter)}; immediate available-memory change MB={(change.HasValue ? change.Value.ToString("F2") : "unavailable")}. Sustained effect is evaluated separately.");
+            return new DecisionResult { Outcome = outcome, ApiOutcome = apiOutcome, AvailableChangeMB = change };
         }
 
         public static bool IsStartOnBoot()
@@ -347,18 +282,19 @@ namespace WinMemoryOpt.Core
         public static bool SetStartOnBoot(bool enable)
         {
             const string taskName = "WinMemoryOpt_AutoStart";
-            string exePath = Process.GetCurrentProcess().MainModule?.FileName ?? "";
+            string exePath;
+            using (var current = Process.GetCurrentProcess()) exePath = current.MainModule?.FileName ?? "";
+            if (string.IsNullOrWhiteSpace(exePath)) return false;
 
             try
             {
                 if (enable)
                 {
                     // Attempt Task Scheduler (Bypass UAC with HIGHEST privilege level at user logon)
-                    string formattedTr = $"\"{exePath}\"";
                     ProcessStartInfo psi = new ProcessStartInfo
                     {
                         FileName = "schtasks.exe",
-                        Arguments = $"/Create /TN \"{taskName}\" /TR \"{formattedTr}\" /SC ONLOGON /RL HIGHEST /F",
+                        Arguments = StartupCommand.CreateArguments(exePath),
                         UseShellExecute = true,
                         Verb = "runas",
                         WindowStyle = ProcessWindowStyle.Hidden
@@ -379,7 +315,8 @@ namespace WinMemoryOpt.Core
                     // Fallback to Registry Run Key if standard user (non-admin command context)
                     using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
                     {
-                        key?.SetValue("WinMemoryOpt", $"\"{exePath}\"");
+                        if (key == null) return false;
+                        key.SetValue("WinMemoryOpt", $"\"{exePath}\"");
                         AppLogger.Log("INFO", "Enabled auto-start via HKCU Registry Run Key (Fallback).");
                     }
                     return true;

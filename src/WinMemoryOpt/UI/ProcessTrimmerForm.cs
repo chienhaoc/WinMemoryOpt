@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using WinMemoryOpt.Core;
 using WinMemoryOpt.Resources;
@@ -16,8 +19,16 @@ namespace WinMemoryOpt.UI
         private TableLayoutPanel mainLayout;
         private FlowLayoutPanel buttonLayout;
 
-        public ProcessTrimmerForm()
+        private readonly Action _onManualOperation;
+        private readonly Func<bool> _canStart;
+        private CancellationTokenSource? _cancellation;
+        private TaskCompletionSource<bool>? _finished;
+        private bool _closeRequested;
+
+        public ProcessTrimmerForm(Action onManualOperation, Func<bool> canStart)
         {
+            _onManualOperation = onManualOperation;
+            _canStart = canStart;
             Font = SystemFonts.MessageBoxFont;
             AutoScaleDimensions = new SizeF(8F, 16F);
             AutoScaleMode = AutoScaleMode.Font;
@@ -80,6 +91,12 @@ namespace WinMemoryOpt.UI
 
             btnRefresh.Click += (s, e) => ReloadProcessList();
             btnTrim.Click += BtnTrim_Click;
+            FormClosing += (sender, args) => {
+                if (_finished == null) return;
+                args.Cancel = true;
+                _closeRequested = true;
+                RequestStop();
+            };
 
             ReloadProcessList();
 
@@ -109,41 +126,86 @@ namespace WinMemoryOpt.UI
                 var item = new ListViewItem(p.Name);
                 item.SubItems.Add(p.WorkingSetMB.ToString());
                 item.SubItems.Add(p.Id.ToString());
-                item.Checked = true;
+                item.Tag = p;
+                item.Checked = false;
                 listView.Items.Add(item);
             }
         }
 
-        private void BtnTrim_Click(object sender, EventArgs e)
+        public void RequestStop()
         {
-            int trimmedCount = 0;
-            List<string> trimmedNames = new List<string>();
+            try { _cancellation?.Cancel(); } catch (ObjectDisposedException) { }
+        }
 
-            foreach (ListViewItem item in listView.Items)
+        public async Task StopAndWaitAsync()
+        {
+            _closeRequested = true;
+            RequestStop();
+            var finished = _finished;
+            if (finished != null) await finished.Task;
+            if (!IsDisposed) Close();
+        }
+
+        private async void BtnTrim_Click(object sender, EventArgs e)
+        {
+            if (_finished != null || !_canStart()) return;
+            var selected = listView.CheckedItems.Cast<ListViewItem>().Select(item => item.Tag as ProcessInfo).Where(item => item != null).Cast<ProcessInfo>().ToList();
+            if (selected.Count == 0) return;
+            int foregroundPid = MemoryHelper.GetForegroundProcessId();
+            string foregroundName;
+            long foregroundStart;
+            try
             {
-                if (item.Checked)
+                using (var foreground = System.Diagnostics.Process.GetProcessById(foregroundPid))
+                { foregroundName = foreground.ProcessName; foregroundStart = foreground.StartTime.ToUniversalTime().Ticks; }
+            }
+            catch { MessageBox.Show("Foreground identity unavailable; no operation performed.", "WinMemoryOpt", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (ForegroundPolicy.IsAmbiguousHost(foregroundName))
+            { MessageBox.Show("Foreground host is ambiguous; no operation performed.", "WinMemoryOpt", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            var lease = OperationCoordinator.TryAcquire();
+            if (lease == null) return;
+            _onManualOperation();
+            btnTrim.Enabled = false; btnRefresh.Enabled = false; listView.Enabled = false;
+            var cancellation = new CancellationTokenSource();
+            var finished = new TaskCompletionSource<bool>();
+            _cancellation = cancellation; _finished = finished;
+            if (!_canStart()) cancellation.Cancel();
+            BatchOutcome? result = null;
+            try
+            {
+                result = await Task.Run(() => AutomaticBatch.Run(selected, 15, cancellation.Token, item =>
                 {
-                    if (int.TryParse(item.SubItems[2].Text, out int targetPid))
+                    TargetOutcome CheckForeground()
                     {
-                        string pName = item.SubItems[0].Text;
-                        if (MemoryHelper.PurgeProcessWorkingSetById(targetPid))
-                        {
-                            trimmedCount++;
-                            trimmedNames.Add(pName);
-                        }
+                        bool snapshotOk = ProcessSnapshot.TryGetParents(out var parents);
+                        return ForegroundPolicy.Assess(foregroundPid, foregroundName, item.Id, item.Name,
+                            snapshotOk ? parents : null, ProcessSnapshot.MatchesForeground(foregroundPid, foregroundName, foregroundStart),
+                            MemoryHelper.IsProtectedProcessName(item.Name));
                     }
-                }
+                    TargetOutcome protection = CheckForeground();
+                    if (protection != TargetOutcome.Succeeded) return protection;
+                    return MemoryHelper.PurgeProcessWorkingSet(item, cancellation.Token, () => CheckForeground() == TargetOutcome.Succeeded);
+                }));
             }
-
-            if (trimmedCount > 0)
+            catch (Exception ex) { AppLogger.Log("ERROR", "Targeted working set operation failed: " + ex.Message); }
+            finally
             {
-                string namesStr = string.Join(", ", trimmedNames);
-                AppLogger.Log("SUCCESS", $"Targeted App Trimmer manually compressed {trimmedCount} app(s): {namesStr}");
+                lease.Dispose();
+                cancellation.Dispose();
+                _cancellation = null; _finished = null;
+                finished.TrySetResult(true);
+                if (!IsDisposed) { btnTrim.Enabled = true; btnRefresh.Enabled = true; listView.Enabled = true; }
             }
-
-            string successMsg = string.Format(Strings.ResourceManager.GetString("TrimSuccess") ?? "", trimmedCount);
-            MessageBox.Show(successMsg, Strings.ResourceManager.GetString("TrimTitle"), MessageBoxButtons.OK, MessageBoxIcon.Information);
-            
+            if (_closeRequested || IsDisposed)
+            {
+                if (!IsDisposed) Close();
+                return;
+            }
+            string message = result == null ? "Operation failed." :
+                $"Working set API: succeeded={result.Succeeded}, failed={result.Failed}, skipped={result.Skipped}, not attempted={selected.Count - result.Succeeded - result.Failed - result.Skipped}; blocked={result.Blocked}; cancelled={result.Cancelled}. The effect may be temporary.";
+            bool incomplete = result == null || result.Failed > 0 || result.Blocked || result.Cancelled;
+            AppLogger.Log(incomplete ? "WARN" : "INFO", message);
+            MessageBox.Show(message, Strings.ResourceManager.GetString("TrimTitle"), MessageBoxButtons.OK, incomplete ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
             ReloadProcessList();
         }
     }
