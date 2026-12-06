@@ -5,7 +5,7 @@ ${StrStr}
 ${UnStrStr}
 
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "1.2.3"
+  !define PRODUCT_VERSION "1.2.4"
 !endif
 
 !define PRODUCT_NAME "Windows Memory Optimizer"

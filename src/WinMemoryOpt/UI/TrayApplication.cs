@@ -38,7 +38,7 @@ namespace WinMemoryOpt.UI
         private PressurePolicy _pressurePolicy;
         private readonly PolicyJournal _policyJournal = new PolicyJournal(PolicyJournal.DefaultPath);
         private string _journalNotice = "";
-        private string _notifiedStopReason = "";
+        private bool _stopBalloonShownForCurrentEpisode;
         private IntPtr _lastIconHandle = IntPtr.Zero;
 
         private ToolStripMenuItem _monitorItem = null!;
@@ -531,9 +531,11 @@ namespace WinMemoryOpt.UI
             string commitUsed = commit == null ? "N/A" : (commit.CommittedMB / 1024).ToString("F2");
             string commitLimit = commit == null ? "N/A" : (commit.LimitMB / 1024).ToString("F2");
 
+            bool zh = CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
             string statusStr = _monitoringActive ? GetString("StateActive") : GetString("StatePaused");
             statusStr += (string.IsNullOrEmpty(_journalNotice) ? "" : " / " + _journalNotice);
-            statusStr += " / " + _pressurePolicy.State + (string.IsNullOrEmpty(_pressurePolicy.Reason) ? "" : ": " + _pressurePolicy.Reason);
+            string formattedReason = _pressurePolicy.FormatReason(zh);
+            statusStr += " / " + _pressurePolicy.State + (string.IsNullOrEmpty(formattedReason) ? "" : ": " + formattedReason);
             string msg = string.Format(GetString("StatsText"),
                 _optimizer.Threshold, ramUsage, freeRam, totalRam,
                 commitUsage, commitUsed, commitLimit,
@@ -604,6 +606,7 @@ namespace WinMemoryOpt.UI
         private void MarkManualOperation()
         {
             _pressurePolicy.RestoreConservatively(_policyClock.Elapsed);
+            _stopBalloonShownForCurrentEpisode = true;
             PersistPressureState();
         }
 
@@ -630,12 +633,18 @@ namespace WinMemoryOpt.UI
             bool zh = CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
             _statusItem.Text = AppLogger.WriteFailed ? (zh ? "日誌寫入失敗" : "Log write failed") :
                 !_monitoringActive ? (zh ? "監控已暫停" : "Monitoring paused") : zh ? _pressurePolicy.DescribeWait(_policyClock.Elapsed) : $"Auto: {_pressurePolicy.State}";
-            if (_monitoringActive && _pressurePolicy.State == PressureState.Stopped && _notifiedStopReason != _pressurePolicy.Reason)
+            if (_monitoringActive && _pressurePolicy.State == PressureState.Stopped && !_stopBalloonShownForCurrentEpisode)
             {
-                _notifiedStopReason = _pressurePolicy.Reason;
-                _notifyIcon.ShowBalloonTip(3000, "WinMemoryOpt", zh ? "自動操作已停止；連按兩下圖示查看原因。" : "Automatic operation stopped. Double-click the icon for the reason.", ToolTipIcon.Warning);
+                _stopBalloonShownForCurrentEpisode = true;
+                string balloonText = zh
+                    ? $"自動清理已暫停（{_pressurePolicy.DescribeShortReason(true)}）；連按兩下圖示查看詳情。"
+                    : $"Automatic cleanup paused ({_pressurePolicy.DescribeShortReason(false)}). Double-click the icon for details.";
+                _notifyIcon.ShowBalloonTip(3000, "WinMemoryOpt", balloonText, ToolTipIcon.Warning);
             }
-            else if (_pressurePolicy.State != PressureState.Stopped) _notifiedStopReason = "";
+            else if (!_monitoringActive || _pressurePolicy.State == PressureState.Normal)
+            {
+                _stopBalloonShownForCurrentEpisode = false;
+            }
             string text;
             if (!_monitoringActive)
             {

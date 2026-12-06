@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.4] - 2026-12-06
+
+### Fixed
+- Avoid spurious `Stopped` transitions and repeated warning balloons when physical RAM is below threshold (`Normal` idle state) while system commit fluctuates around 90%.
+- Add a 5-percentage-point hysteresis band (`CommitStopPercent - 5%`) and continuous clock tracking to `PressurePolicy.SampleWithCommit` so high-commit stops do not oscillate between `Stopped` and `Recovering`.
+- Debounce tray stop-warning balloons per pressure episode (resetting only after returning to `Normal` or pausing monitoring) and localize common stop reasons in the status dialog.
+
 ## [1.2.3] - 2026-09-11
 
 ### Fixed

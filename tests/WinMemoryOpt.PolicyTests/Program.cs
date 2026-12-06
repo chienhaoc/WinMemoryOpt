@@ -315,6 +315,60 @@ static class Program
         Check(!commitPolicy.SampleWithCommit(T(0), 90, 100, 90) && commitPolicy.State == PressureState.Stopped, "high commit blocks trim");
         var missingCommit = new PressurePolicy(80, 70);
         Check(!missingCommit.SampleWithCommit(T(0), 90, 100, null) && missingCommit.State == PressureState.Stopped, "missing commit blocks trim");
+        var idleHighCommit = new PressurePolicy(80, 70);
+        Check(!idleHighCommit.SampleWithCommit(T(0), 68, 4000, 92) && idleHighCommit.State == PressureState.Normal && idleHighCommit.EventId == "",
+            "low RAM idle state does not spuriously stop on high commit");
+        var commitHysteresis = new PressurePolicy(80, 70);
+        Check(!commitHysteresis.SampleWithCommit(T(0), 85, 1000, 91) && commitHysteresis.State == PressureState.Stopped && commitHysteresis.EventId.Length > 0,
+            "high RAM with high commit stops and starts tracked event");
+        for (int t = 5; t <= 60; t += 5)
+            Check(!commitHysteresis.SampleWithCommit(T(t), 68, 4000, 89) && commitHysteresis.State == PressureState.Stopped,
+                "commit within hysteresis band keeps stopped state");
+        for (int t = 65; t <= 85; t += 5)
+            commitHysteresis.SampleWithCommit(T(t), 68, 4000, 84);
+        Check(commitHysteresis.State == PressureState.Recovering, "commit below hysteresis band begins recovery");
+        commitHysteresis.SampleWithCommit(T(90), 68, 4000, 86);
+        Check(commitHysteresis.State == PressureState.Stopped, "commit bounce into hysteresis band interrupts recovery");
+        for (int t = 95; t <= 125; t += 5)
+            commitHysteresis.SampleWithCommit(T(t), 68, 4000, 84);
+        Check(commitHysteresis.State == PressureState.Normal && commitHysteresis.EventId == "",
+            "sustained low RAM and commit below hysteresis recovers to normal");
+        var thresholdHighCommit = new PressurePolicy(80, 70);
+        thresholdHighCommit.ChangeThreshold(80);
+        Check(!thresholdHighCommit.SampleWithCommit(T(0), 60, 4000, 92) && thresholdHighCommit.State == PressureState.Normal && thresholdHighCommit.EventId == "",
+            "ChangeThreshold followed by low RAM and high commit stays Normal");
+        var postOpCommit = new PressurePolicy(80, 70);
+        for (int t = 0; t <= 30; t += 5)
+            if (postOpCommit.SampleWithCommit(T(t), 85, 1000, 70)) postOpCommit.Complete(T(t), OperationOutcome.CommitPressure);
+        Check(postOpCommit.State == PressureState.Stopped, "post-op commit pressure stops");
+        for (int t = 35; t <= 70; t += 5)
+            Check(!postOpCommit.SampleWithCommit(T(t), 60, 4000, 88) && postOpCommit.State == PressureState.Stopped,
+                "post-op commit stop enforces hysteresis band");
+        var sleepGapCommit = new PressurePolicy(80, 70);
+        sleepGapCommit.SampleWithCommit(T(0), 85, 1000, 91);
+        sleepGapCommit.SampleWithCommit(T(5), 60, 4000, 84);
+        Check(sleepGapCommit.State == PressureState.Recovering, "entered recovery before sleep gap");
+        sleepGapCommit.SampleWithCommit(T(3600), 60, 4000, 84);
+        Check(sleepGapCommit.State == PressureState.Stopped, "sample gap during stopped recovery returns to Stopped");
+        var idleMissingCommit = new PressurePolicy(80, 70);
+        Check(!idleMissingCommit.SampleWithCommit(T(0), 60, 4000, null) && idleMissingCommit.State == PressureState.Stopped &&
+            idleMissingCommit.DescribeShortReason(true) == "無法讀取 Commit", "missing commit while idle stops conservatively with distinct short reason");
+        var invalidRamHighCommit = new PressurePolicy(80, 70);
+        Check(!invalidRamHighCommit.SampleWithCommit(T(0), null, 4000, 92) && invalidRamHighCommit.State == PressureState.Stopped,
+            "invalid RAM with high commit stops");
+        var operatingHighCommit = new PressurePolicy(80, 70);
+        for (int t = 0; t < 30; t += 5) operatingHighCommit.SampleWithCommit(T(t), 85, 1000, 70);
+        Check(operatingHighCommit.SampleWithCommit(T(30), 85, 1000, 70) && operatingHighCommit.State == PressureState.Operating, "entered operating");
+        Check(!operatingHighCommit.SampleWithCommit(T(35), 85, 1000, 92) && operatingHighCommit.State == PressureState.Stopped &&
+            operatingHighCommit.Reason == "Operation result missing", "operating state reports missing result before commit check");
+        var customCommitBand = new PressurePolicy(80, 70, new PressurePolicyOptions { CommitStopPercent = 70 });
+        Check(!customCommitBand.SampleWithCommit(T(0), 85, 1000, 70) && customCommitBand.State == PressureState.Stopped, "custom commit stop boundary 70");
+        Check(!customCommitBand.SampleWithCommit(T(5), 60, 4000, 65) && customCommitBand.State == PressureState.Stopped, "custom commit hysteresis boundary 65 stays stopped");
+        Check(!customCommitBand.SampleWithCommit(T(10), 60, 4000, 64.99) && customCommitBand.State == PressureState.Recovering, "custom commit below 65 starts recovery");
+        customCommitBand.Reset();
+        Check(customCommitBand.State == PressureState.Normal && !customCommitBand.SampleWithCommit(T(15), 60, 4000, 68) && customCommitBand.State == PressureState.Normal,
+            "Reset clears commit stop flag");
+        Check(commitHysteresis.FormatReason(true) == "" && postOpCommit.FormatReason(true).Contains("Commit"), "FormatReason returns localized text");
         Console.WriteLine("Pressure policy, coordination, status, identity, focus and commit simulations passed");
     }
 }

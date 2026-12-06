@@ -17,7 +17,7 @@
 
 每個事件最多兩輪，每輪最多五個目標，每個目標最多兩次原生呼叫（含 fallback）；執行器必須另行強制並記錄這些上限。門檻範圍為 1 至 100，恢復門檻須低於觸發門檻。時鐘使用由呼叫端提供的單調時間；無效樣本、超過 15 秒的取樣間隔、時間倒退及重啟後狀態不明均停止。使用者可明確重置以開始新事件；重置保留既有全域冷卻，且高壓仍須持續達設定時間，不能立即操作。重啟或變更策略後，從當下重新計算完整設定冷卻，並需完成恢復觀察。狀態轉換與操作前的紀錄寫入獨立檔案；寫入失敗時不執行自動操作。紀錄只供診斷，重啟一律重新完成恢復，不將壁鐘時間視為冷卻證據。樣本連續性、操作協調和全域時間預算仍需整合測試證實。
 
-自動策略另要求有效的系統 commit 取樣；當 commit 達目前上限的 90% 或取樣不可用時停止自動縮減，直到 commit 可用且實體記憶體完成恢復觀察。90% 是待隔離環境驗證的保守預設，不表示 working set 縮減能解決 commit 耗盡。系統 commit 上限可能隨分頁檔變動。來源：[Microsoft PERFORMANCE_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-performance_information)。
+自動策略另要求有效的系統 commit 取樣；當 commit 取樣不可用時一律保守停止自動縮減；當 commit 達目前上限的 90% 時，若已存在壓力事件或實體 RAM 達觸發門檻，則停止自動縮減，直到 commit 降至 85%（停止門檻減 5 個百分點遲滯區間）以下且實體記憶體完成 30 秒恢復觀察。若系統原處於待命狀態且實體 RAM 低於觸發門檻，高 commit 不會觸發額外的停止通知。90% 是待隔離環境驗證的保守預設，不表示 working set 縮減能解決 commit 耗盡。系統 commit 上限可能隨分頁檔變動。來源：[Microsoft PERFORMANCE_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-performance_information)。
 
 ## 設定檔參數
 
