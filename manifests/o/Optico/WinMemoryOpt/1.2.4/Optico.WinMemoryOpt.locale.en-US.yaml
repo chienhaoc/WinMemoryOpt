@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: Optico.WinMemoryOpt
+PackageVersion: 1.2.4
+PackageLocale: en-US
+Publisher: Optico
+PublisherUrl: https://github.com/chienhaoc/WinMemoryOpt
+PublisherSupportUrl: https://github.com/chienhaoc/WinMemoryOpt/issues
+Author: chchen
+PackageName: WinMemoryOpt
+PackageUrl: https://github.com/chienhaoc/WinMemoryOpt
+License: Apache-2.0
+LicenseUrl: https://github.com/chienhaoc/WinMemoryOpt/blob/HEAD/LICENSE
+ShortDescription: A lightweight and smart background memory optimizer for Windows.
+Tags:
+- memory-optimizer
+- performance
+- system-tray
+ReleaseNotes: |-
+  Release v1.2.4
+  Source commit: cf108c4b57cfb0716f77f5ef0da1e21516ebf5bc
+
+  Fixed:
+  - Avoid spurious Stopped transitions and repeated warning balloons when physical RAM is below threshold while system commit fluctuates around 90%.
+  - Add a 5-percentage-point hysteresis band and continuous clock tracking to PressurePolicy.SampleWithCommit.
+  - Debounce tray stop-warning balloons per pressure episode and localize common stop reasons in the status dialog.
+ReleaseNotesUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/tag/v1.2.4
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

@@ -35,7 +35,7 @@ winget install Optico.WinMemoryOpt
 ```
 
 ### 透過安裝包安裝
-前往 [Releases](https://github.com/chienhaoc/WinMemoryOpt/releases) 下載 `WinMemoryOpt-Setup-1.2.2.exe` 並執行安裝。
+前往 [Releases](https://github.com/chienhaoc/WinMemoryOpt/releases/latest) 下載最新版的 `WinMemoryOpt-Setup-<version>.exe` 並執行安裝。
 
 ### 手動啟動與語系切換
 ```cmd

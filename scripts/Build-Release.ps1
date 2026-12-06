@@ -84,49 +84,71 @@ Write-Host "Generating WinGet Manifests..." -ForegroundColor Yellow
 
 # 7.1 Version Manifest
 $versionYaml = @"
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
+
 PackageIdentifier: Optico.WinMemoryOpt
 PackageVersion: $version
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.5.0
+ManifestVersion: 1.28.0
 "@
 [System.IO.File]::WriteAllText((Join-Path $manifestsDir "Optico.WinMemoryOpt.yaml"), $versionYaml)
 
 # 7.2 Locale English Manifest
 $localeEnYaml = @"
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
 PackageIdentifier: Optico.WinMemoryOpt
 PackageVersion: $version
 PackageLocale: en-US
 Publisher: Optico
 PublisherUrl: https://github.com/chienhaoc/WinMemoryOpt
+PublisherSupportUrl: https://github.com/chienhaoc/WinMemoryOpt/issues
 Author: chchen
 PackageName: WinMemoryOpt
 PackageUrl: https://github.com/chienhaoc/WinMemoryOpt
 License: Apache-2.0
+LicenseUrl: https://github.com/chienhaoc/WinMemoryOpt/blob/HEAD/LICENSE
 ShortDescription: A lightweight and smart background memory optimizer for Windows.
+Tags:
+- memory-optimizer
+- performance
+- system-tray
+ReleaseNotesUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/tag/v$version
 ManifestType: defaultLocale
-ManifestVersion: 1.5.0
+ManifestVersion: 1.28.0
 "@
 [System.IO.File]::WriteAllText((Join-Path $manifestsDir "Optico.WinMemoryOpt.locale.en-US.yaml"), $localeEnYaml)
 
 # 7.3 Installer Manifest (contains the dynamic SHA256)
+$releaseDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
 $installerYaml = @"
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
 PackageIdentifier: Optico.WinMemoryOpt
 PackageVersion: $version
 InstallerType: nullsoft
+Scope: machine
 InstallModes:
-  - interactive
-  - silent
+- interactive
+- silent
 InstallerSwitches:
   Silent: /S
   SilentWithProgress: /S
 UpgradeBehavior: install
+ProductCode: WinMemoryOpt
+ReleaseDate: $releaseDate
+AppsAndFeaturesEntries:
+- DisplayName: Windows Memory Optimizer
+  ProductCode: WinMemoryOpt
+InstallationMetadata:
+  DefaultInstallLocation: '%ProgramFiles%\WinMemoryOpt'
 Installers:
-  - Architecture: x64
-    InstallerUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/download/v$version/WinMemoryOpt-Setup-$version.exe
-    InstallerSha256: $installerHash
+- Architecture: x64
+  InstallerUrl: https://github.com/chienhaoc/WinMemoryOpt/releases/download/v$version/WinMemoryOpt-Setup-$version.exe
+  InstallerSha256: $installerHash
 ManifestType: installer
-ManifestVersion: 1.5.0
+ManifestVersion: 1.28.0
 "@
 [System.IO.File]::WriteAllText((Join-Path $manifestsDir "Optico.WinMemoryOpt.installer.yaml"), $installerYaml)
 

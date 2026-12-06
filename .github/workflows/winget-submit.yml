@@ -1,0 +1,52 @@
+name: Submit WinGet Package
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing GitHub Release tag to submit (e.g. v1.2.4)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  winget:
+    name: Submit to WinGet
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release tag and token
+        id: validate
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::release_tag must match vX.Y.Z (got: $RELEASE_TAG)"
+            exit 1
+          fi
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "::error::Secret WINGET_TOKEN is required (Classic PAT with public_repo scope)."
+            exit 1
+          fi
+          VERSION="${RELEASE_TAG#v}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Publish to WinGet
+        id: winget_release
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: Optico.WinMemoryOpt
+          version: ${{ steps.validate.outputs.version }}
+          installers-regex: '^WinMemoryOpt-Setup-.*\.exe$'
+          release-tag: ${{ inputs.release_tag }}
+          release-notes-url: https://github.com/${{ github.repository }}/releases/tag/${{ inputs.release_tag }}
+          token: ${{ secrets.WINGET_TOKEN }}
+
+      - name: Record WinGet PR summary
+        run: |
+          echo "### WinGet Submission" >> $GITHUB_STEP_SUMMARY
+          echo "- Package: \`Optico.WinMemoryOpt\` \`${{ steps.validate.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Pull Request: ${{ steps.winget_release.outputs.pr-url }}" >> $GITHUB_STEP_SUMMARY

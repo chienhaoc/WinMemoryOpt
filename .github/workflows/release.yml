@@ -13,6 +13,7 @@ jobs:
     name: Build Installer
     runs-on: windows-latest
     outputs:
+      version: ${{ steps.installer.outputs.version }}
       sha256: ${{ steps.installer.outputs.sha256 }}
       filename: ${{ steps.installer.outputs.filename }}
     steps:
@@ -50,7 +51,7 @@ jobs:
           if ($project.Project.PropertyGroup.Version -ne $version) { throw "Tag and project versions do not match." }
           Write-Host "Building installer for version: $version"
           & "C:\Program Files (x86)\NSIS\makensis.exe" /DPRODUCT_VERSION=$version installer/setup.nsi
-          
+
           $installerName = "installer\WinMemoryOpt-Setup-${version}.exe"
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $installerName)) {
               throw "Installer build failed or expected installer is missing."
@@ -58,8 +59,9 @@ jobs:
           $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $installerName).Path)
           $actual = [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
           if ($actual -ne [version]"$version.0") { throw "Installer file version does not match project version." }
-          
+
           $hash = (Get-FileHash -Path $installerName -Algorithm SHA256).Hash
+          "version=$version" >> $env:GITHUB_OUTPUT
           "path=$installerName" >> $env:GITHUB_OUTPUT
           "filename=$(Split-Path -Leaf $installerName)" >> $env:GITHUB_OUTPUT
           "sha256=$hash" >> $env:GITHUB_OUTPUT
@@ -78,6 +80,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download Installer Artifact
         uses: actions/download-artifact@v4
         with:
@@ -87,6 +92,7 @@ jobs:
       - name: Compute SHA256 and Generate Release Body
         id: release_info
         env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
           EXPECTED_FILENAME: ${{ needs.build.outputs.filename }}
           EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
@@ -96,20 +102,30 @@ jobs:
           test -f "$INSTALLER_PATH"
           SHA256=$(sha256sum "$INSTALLER_PATH" | awk '{print toupper($1)}')
           test "$SHA256" = "$EXPECTED_SHA256" || { echo "Downloaded artifact hash mismatch" >&2; exit 1; }
-          
+
           echo "filepath=$INSTALLER_PATH" >> $GITHUB_OUTPUT
           echo "filename=$FILENAME" >> $GITHUB_OUTPUT
           echo "sha256=$SHA256" >> $GITHUB_OUTPUT
-          
-          cat << EOF > release_notes.md
-          ## Release ${{ github.ref_name }}
 
-          Source commit: ${{ github.sha }}
+          CHANGELOG_SECTION=$(awk -v ver="$RELEASE_VERSION" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md | sed '/./,$!d')
 
-          ### Downloads
-          - **File**: \`$FILENAME\`
-          - **SHA256**: \`$SHA256\`
-          EOF
+          {
+            echo "## Release ${{ github.ref_name }}"
+            echo ""
+            echo "Source commit: ${{ github.sha }}"
+            if [ -n "$CHANGELOG_SECTION" ]; then
+              echo ""
+              echo "$CHANGELOG_SECTION"
+            fi
+            echo ""
+            echo "### Downloads"
+            echo "- **File**: \`$FILENAME\`"
+            echo "- **SHA256**: \`$SHA256\`"
+          } > release_notes.md
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -118,3 +134,41 @@ jobs:
           body_path: release_notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  winget:
+    name: Submit to WinGet
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check WINGET_TOKEN secret
+        id: check_token
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "configured=false" >> $GITHUB_OUTPUT
+            echo "::warning::Secret WINGET_TOKEN is not configured. Skipping automatic submission to microsoft/winget-pkgs."
+          else
+            echo "configured=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Publish to WinGet
+        id: winget_release
+        if: steps.check_token.outputs.configured == 'true'
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: Optico.WinMemoryOpt
+          version: ${{ needs.build.outputs.version }}
+          installers-regex: '^WinMemoryOpt-Setup-.*\.exe$'
+          release-tag: ${{ github.ref_name }}
+          release-notes-url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+          token: ${{ secrets.WINGET_TOKEN }}
+
+      - name: Record WinGet PR summary
+        if: steps.check_token.outputs.configured == 'true'
+        run: |
+          echo "### WinGet Submission" >> $GITHUB_STEP_SUMMARY
+          echo "- Package: \`Optico.WinMemoryOpt\` \`${{ needs.build.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Pull Request: ${{ steps.winget_release.outputs.pr-url }}" >> $GITHUB_STEP_SUMMARY
